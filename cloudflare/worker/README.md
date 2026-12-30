@@ -48,7 +48,7 @@ This API is isolated from the production website, legacy API host and installed 
 ## Current limitations
 
 - The staging R2 binding is configured in Wrangler, but bucket existence and Cloudflare-side binding have not been independently verified from this workspace.
-- The staging D1 database ID is configured in `wrangler.toml` as binding `DB`; SQL schema has not yet been applied.
+- The staging D1 database ID is configured in `wrangler.toml` as binding `DB`. On 2026-12-30, the user applied the starter schema in the Cloudflare Console and verified the 11 application tables (`users`, `user_roles`, `services`, `categories`, `applications`, `application_documents`, `application_status_events`, `payments`, `notifications`, `audit_events`, `legacy_content`) in `nimo-staging-db`.
 - No Worker has been deployed. Wrangler dry-run only bundles and validates code.
 - No customer/Admin/Manager APK has been connected to these endpoints.
 - No payment webhook or FCM push integration exists yet. The in-app notification read/list API is implemented, but notification creation from status changes and admin broadcast are not implemented yet. Scheduled seven-day source-document cleanup is implemented in code but not deployed or exercised against a real Cloudflare staging database/bucket.
@@ -59,7 +59,7 @@ This API is isolated from the production website, legacy API host and installed 
 1. Confirm in Cloudflare R2 that `nimo-staging-private-documents` exists and Public Access is disabled.
 2. Create a separate D1 database named `nimo-staging-db`. Do not use production data or the production D1 database.
 3. The staging D1 binding `DB` is already configured in `wrangler.toml` using the database ID supplied for `nimo-staging-db`.
-4. Review `../d1/0001_initial_schema.sql` against the real application schema before applying it. After review, run from `cloudflare/worker`: `npx wrangler d1 execute nimo-staging-db --remote --file ../d1/0001_initial_schema.sql`. This command writes tables into the staging database; do not run it against production.
+4. The starter schema is already applied to `nimo-staging-db` through the Cloudflare Console and the expected 11 application tables were visible in the user's verification output. Do not re-run the schema against production. Before adding migrations, compare each change with the live staging schema.
 5. Configure `FIREBASE_PROJECT_ID` and `FIREBASE_WEB_API_KEY` as Worker variables/secrets in Cloudflare; never commit secret values.
 6. Deploy only to the generated `workers.dev` staging hostname after explicit review. Do not add a custom domain, production route or DNS record.
 
