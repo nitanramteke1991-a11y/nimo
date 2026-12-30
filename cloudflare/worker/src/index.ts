@@ -122,7 +122,7 @@ const worker = {
       }
     }
 
-    const applicationMatch = /^\/applications\/([^/]+)$/.exec(pathname);
+    const applicationMatch = /^\/applications\/([^/]+)(?:\/documents(?:\/([^/]+))?)?$/.exec(pathname);
     if (applicationMatch) {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
