@@ -16,7 +16,7 @@ function makeDb(rows = [sample], detail: unknown = sample) {
   const all = vi.fn().mockResolvedValue({ results: rows });
   const first = vi.fn().mockResolvedValue(detail);
   const bind = vi.fn().mockReturnValue({ all, first });
-  const prepare = vi.fn().mockReturnValue({ bind });
+  const prepare = vi.fn().mockReturnValue({ all, first, bind });
   return { db: { prepare } as never, prepare, bind, all, first };
 }
 
