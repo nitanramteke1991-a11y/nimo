@@ -51,7 +51,7 @@ function makeBucket() {
         };
       }),
       delete: vi.fn(async (_key: string) => undefined)
-    } as never
+    } as unknown as R2Bucket
   };
 }
 
