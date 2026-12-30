@@ -1,5 +1,3 @@
-//rzp_live_7v8F9i7HPuzZmw
-//xPc9752TMJV9HXcthMfdsIft
 
 import 'dart:convert';
 import 'dart:developer';
@@ -17,19 +15,8 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 // Razorpay Constants
 class RazorpayConstants {
   static const String keyId =
-      "rzp_live_7v8F9i7HPuzZmw"; // Replace with your actual key
-  static const String keySecret =
-      "xPc9752TMJV9HXcthMfdsIft"; // Replace with your actual secret (not needed for direct integration)
-}
+      "rzp_live_7v8F9i7HPuzZmw";
 
-class RazorpayPayment extends StatefulWidget {
-  const RazorpayPayment({
-    super.key,
-    required this.amount,
-    required this.application,
-    this.referAmount,
-    this.addPaymentToWallet = false,
-  });
   final int amount;
   final ApplicationModal? application;
   final double? referAmount;
