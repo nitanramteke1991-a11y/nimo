@@ -62,6 +62,10 @@ function isAdmin(identity: AuthContext): boolean {
   return identity.roles.includes("admin") || identity.roles.includes("super_admin");
 }
 
+function isCustomerWithoutAdminAccess(identity: AuthContext): boolean {
+  return identity.roles.includes("customer") && !isAdmin(identity);
+}
+
 function canReadApplication(identity: AuthContext, application: ApplicationRow): boolean {
   if (isAdmin(identity)) return true;
   if (identity.roles.includes("customer") && application.customer_id === identity.uid) return true;
@@ -229,7 +233,11 @@ export async function listApplicationDocuments(
   ).bind(applicationId).all<DocumentRow>();
 
   return (rows.results ?? [])
-    .filter((row) => !(identity.roles.includes("customer") && row.document_kind === "generated_output" && application.payment_status !== "paid"))
+    .filter((row) => {
+      if (!isCustomerWithoutAdminAccess(identity)) return true;
+      if (row.document_kind === "customer_upload") return true;
+      return row.document_kind === "generated_output" && application.payment_status === "paid";
+    })
     .map(metadata);
 }
 
@@ -254,8 +262,13 @@ export async function getApplicationDocument(
   ).bind(documentId, applicationId).first<DocumentRow>();
 
   if (!row) throw new DocumentAccessError("Document not found", 404, "NOT_FOUND");
-  if (identity.roles.includes("customer") && row.document_kind === "generated_output" && application.payment_status !== "paid") {
-    throw new DocumentAccessError("Payment must be verified before downloading this document", 402, "PAYMENT_REQUIRED");
+  if (isCustomerWithoutAdminAccess(identity)) {
+    if (row.document_kind === "generated_output" && application.payment_status !== "paid") {
+      throw new DocumentAccessError("Payment must be verified before downloading this document", 402, "PAYMENT_REQUIRED");
+    }
+    if (row.document_kind !== "customer_upload" && row.document_kind !== "generated_output") {
+      throw new DocumentAccessError("Customers cannot access internal application attachments", 403, "DOCUMENT_ACCESS_DENIED");
+    }
   }
   const object = await bucket.get(row.r2_object_key);
   if (!object) throw new DocumentAccessError("Document file not found", 404, "FILE_NOT_FOUND");
