@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { transitionApplicationStatus, ApplicationMutationError } from "../src/status";
+import { transitionApplicationStatus } from "../src/status";
+import { ApplicationMutationError } from "../src/assignments";
 
 const row = { id: "app-1", status: "assigned", manager_operator_id: "manager-1" };
 
