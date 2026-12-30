@@ -53,8 +53,11 @@ async function requireIdentity(request: Request, env: Env) {
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const pathname = url.pathname.startsWith("/api/v1/")
+      ? url.pathname.slice("/api/v1".length)
+      : url.pathname;
 
-    if (request.method === "GET" && url.pathname === "/health") {
+    if (request.method === "GET" && pathname === "/health") {
       return jsonResponse({
         data: {
           status: "ok",
@@ -63,7 +66,7 @@ const worker = {
       });
     }
 
-    if (request.method === "GET" && url.pathname === "/me") {
+    if (request.method === "GET" && pathname === "/me") {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
       return jsonResponse({
@@ -71,7 +74,7 @@ const worker = {
       });
     }
 
-    if (request.method === "GET" && url.pathname === "/applications") {
+    if (request.method === "GET" && pathname === "/applications") {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
       if (!env.DB) {
