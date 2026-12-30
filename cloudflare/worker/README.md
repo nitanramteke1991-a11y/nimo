@@ -9,7 +9,7 @@ This is the first API foundation for the NiMo Cloudflare migration. It is isolat
 | GET | `/api/v1/health` | Public minimal staging health response |
 | GET | `/api/v1/me` | Verifies Firebase ID token and returns verified UID plus active D1 roles |
 | GET | `/api/v1/applications` | Lists only applications allowed by the verified role |
-| GET | `/api/v1/applications/:id` | Reads one application only when the caller owns it, is its current assignee, or is Admin |
+| GET | `/api/v1/applications/:id` | Reads one application only when the caller owns it, is its current assignee, or is Admin |\n| PUT | `/api/v1/applications/:id` | Admin assigns/reassigns a reviewed application to an active Manager/Operator |\n| PATCH | `/api/v1/applications/:id` | Role-checked status transition with status and audit events |
 
 Role behavior:
 - `admin` and `super_admin`: all application records.
