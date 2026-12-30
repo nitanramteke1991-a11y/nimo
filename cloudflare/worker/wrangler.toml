@@ -9,11 +9,11 @@ ENVIRONMENT = "staging"
 [triggers]
 crons = ["0 2 * * *"] # Daily at 02:00 UTC; seven-day retention is enforced by D1 timestamps.
 
-# Separate staging database only. Add the database_id after creating it in Cloudflare.
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "nimo-staging-db"
-# database_id = "REPLACE_WITH_STAGING_DATABASE_ID"
+# Dedicated staging database only. Production database is not configured here.
+[[d1_databases]]
+binding = "DB"
+database_name = "nimo-staging-db"
+database_id = "0c96baa0-0cc5-4889-b58b-f95f7edc6dcd"
 
 # This binding is for the separate private staging bucket only.
 # Do not change this to the production nimo-private-documents bucket.
