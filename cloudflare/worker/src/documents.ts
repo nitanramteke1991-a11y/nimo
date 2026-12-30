@@ -150,6 +150,18 @@ export async function createApplicationDocument(
     throw new DocumentAccessError("Uploaded file size does not match the declared size", 400, "FILE_SIZE_MISMATCH");
   }
 
+  const bytes = new Uint8Array(body);
+  const signatureMatches =
+    (fileInfo.contentType === "application/pdf" && new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-")
+    || (fileInfo.contentType === "image/png" && bytes.length >= 8
+      && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+      && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a)
+    || (fileInfo.contentType === "image/jpeg" && bytes.length >= 3
+      && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff);
+  if (!signatureMatches) {
+    throw new DocumentAccessError("File content does not match its declared type", 415, "FILE_CONTENT_INVALID");
+  }
+
   const id = crypto.randomUUID();
   const objectKey = `applications/${applicationId}/${id}${fileInfo.extension}`;
   const now = new Date().toISOString();
@@ -215,7 +227,7 @@ export async function listApplicationDocuments(
      ORDER BY created_at ASC`
   ).bind(applicationId).all<DocumentRow>();
 
-  return (rows.results ?? []).map(metadata);
+  return (rows.results ?? [])\n    .filter((row) => !(identity.roles.includes("customer") && row.document_kind === "generated_output" && application.payment_status !== "paid"))\n    .map(metadata);
 }
 
 export async function getApplicationDocument(
@@ -238,7 +250,7 @@ export async function getApplicationDocument(
      LIMIT 1`
   ).bind(documentId, applicationId).first<DocumentRow>();
 
-  if (!row) throw new DocumentAccessError("Document not found", 404, "NOT_FOUND");
+  if (!row) throw new DocumentAccessError("Document not found", 404, "NOT_FOUND");\n  if (identity.roles.includes("customer") && row.document_kind === "generated_output" && application.payment_status !== "paid") {\n    throw new DocumentAccessError("Payment must be verified before downloading this document", 402, "PAYMENT_REQUIRED");\n  }
   const object = await bucket.get(row.r2_object_key);
   if (!object) throw new DocumentAccessError("Document file not found", 404, "FILE_NOT_FOUND");
   return { metadata: metadata(row), object };
