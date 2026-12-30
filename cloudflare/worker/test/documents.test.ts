@@ -10,28 +10,25 @@ const application = {
   id: "app-1",
   customer_id: "customer-1",
   manager_operator_id: "manager-1",
-  status: "in_progress"
+  status: "in_progress",
+  payment_status: "pending"
 };
 
 function makeDb(options: { application?: unknown; existingDocument?: unknown } = {}) {
-  const statements: Array<{ sql: string; values: unknown[] }> = [];
   const prepare = vi.fn((sql: string) => ({
-    bind: (...values: unknown[]) => ({
+    bind: (..._values: unknown[]) => ({
       first: async () => sql.includes("FROM applications")
         ? options.application === undefined ? application : options.application
         : options.existingDocument ?? null,
       all: async () => ({ results: [] }),
-      run: async () => {
-        statements.push({ sql, values });
-        return { meta: { changes: 1 } };
-      }
+      run: async () => ({ meta: { changes: 1 } })
     })
   }));
   const batch = vi.fn(async (items: Array<{ run: () => Promise<unknown> }>) => {
     for (const item of items) await item.run();
     return items.map(() => ({ meta: { changes: 1 } }));
   });
-  return { db: { prepare, batch } as never, prepare, batch, statements };
+  return { db: { prepare, batch } as never, prepare, batch };
 }
 
 function makeBucket() {
@@ -52,7 +49,8 @@ function makeBucket() {
           httpMetadata: item.httpMetadata,
           httpEtag: '"etag"'
         };
-      })
+      }),
+      delete: vi.fn(async (_key: string) => undefined)
     } as never
   };
 }
@@ -61,9 +59,10 @@ describe("private application documents", () => {
   it("stores an authorized customer's file in private R2 and saves only its object key in D1", async () => {
     const { db, batch } = makeDb();
     const { bucket, objects } = makeBucket();
+    const pdf = new TextEncoder().encode("%PDF-1.7");
     const result = await createApplicationDocument(
       db, bucket, { uid: "customer-1", roles: ["customer"] }, "app-1",
-      { name: "my certificate.pdf", type: "application/pdf", size: 7, arrayBuffer: async () => new TextEncoder().encode("%PDF-1.7").buffer }
+      { name: "my certificate.pdf", type: "application/pdf", size: pdf.byteLength, arrayBuffer: async () => pdf.buffer }
     );
     expect(result).toMatchObject({ applicationId: "app-1", originalName: "my_certificate.pdf", contentType: "application/pdf" });
     expect(objects.size).toBe(1);
@@ -74,9 +73,10 @@ describe("private application documents", () => {
   it("rejects a Manager/Operator who is not assigned to the application before writing to R2", async () => {
     const { db } = makeDb();
     const { bucket } = makeBucket();
+    const pdf = new TextEncoder().encode("%PDF-");
     await expect(createApplicationDocument(
       db, bucket, { uid: "manager-2", roles: ["manager_operator"] }, "app-1",
-      { name: "scan.pdf", type: "application/pdf", size: 5, arrayBuffer: async () => new TextEncoder().encode("%PDF-").buffer }
+      { name: "scan.pdf", type: "application/pdf", size: pdf.byteLength, arrayBuffer: async () => pdf.buffer }
     )).rejects.toBeInstanceOf(DocumentAccessError);
     expect(bucket.put).not.toHaveBeenCalled();
   });
@@ -95,6 +95,17 @@ describe("private application documents", () => {
     expect(bucket.put).not.toHaveBeenCalled();
   });
 
+  it("rejects a file whose bytes do not match the declared MIME type", async () => {
+    const { db } = makeDb();
+    const { bucket } = makeBucket();
+    const fakePdf = new TextEncoder().encode("<html>not a PDF</html>");
+    await expect(createApplicationDocument(
+      db, bucket, { uid: "customer-1", roles: ["customer"] }, "app-1",
+      { name: "fake.pdf", type: "application/pdf", size: fakePdf.byteLength, arrayBuffer: async () => fakePdf.buffer }
+    )).rejects.toMatchObject({ code: "FILE_CONTENT_INVALID", status: 415 });
+    expect(bucket.put).not.toHaveBeenCalled();
+  });
+
   it("returns only safe metadata when listing documents", async () => {
     const { db } = makeDb();
     const { bucket } = makeBucket();
@@ -103,11 +114,26 @@ describe("private application documents", () => {
   });
 
   it("rejects unauthorised access to a document download", async () => {
-    const { db } = makeDb({ existingDocument: null });
+    const { db } = makeDb({ application: { ...application, customer_id: "someone-else" } });
     const { bucket } = makeBucket();
     await expect(getApplicationDocument(
       db, bucket, { uid: "other-customer", roles: ["customer"] }, "app-1", "doc-1"
     )).rejects.toBeInstanceOf(DocumentAccessError);
+    expect(bucket.get).not.toHaveBeenCalled();
+  });
+
+  it("blocks a customer from downloading a generated output until payment is verified", async () => {
+    const document = {
+      id: "doc-1", application_id: "app-1", uploaded_by: "manager-1",
+      document_kind: "generated_output", original_name: "certificate.pdf",
+      content_type: "application/pdf", file_size_bytes: 5, is_deleted: 0,
+      r2_object_key: "applications/app-1/doc-1.pdf", created_at: "2026-12-30T00:00:00.000Z"
+    };
+    const { db } = makeDb({ existingDocument: document });
+    const { bucket } = makeBucket();
+    await expect(getApplicationDocument(
+      db, bucket, { uid: "customer-1", roles: ["customer"] }, "app-1", "doc-1"
+    )).rejects.toMatchObject({ code: "PAYMENT_REQUIRED", status: 402 });
     expect(bucket.get).not.toHaveBeenCalled();
   });
 });
