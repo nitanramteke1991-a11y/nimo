@@ -1,0 +1,10 @@
+name = "nimo-staging-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-30"
+workers_dev = true
+
+[vars]
+ENVIRONMENT = "staging"
+
+# Add the staging D1 database binding only after its database is created.
+# Never paste production database IDs or secrets into this file.
