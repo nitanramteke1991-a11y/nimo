@@ -18,7 +18,7 @@ This branch prepares the database design only. It does not change the production
 - Never trust a role, UID, application ID, R2 key, payment status or amount supplied by the Flutter client. The Worker must validate Firebase ID tokens and enforce permissions on every request.
 
 ## D1 schema
-See `schema.sql`. Existing Firestore nested maps are retained as JSON text initially where a safe field-by-field conversion is not yet proven. Important query fields are normalized and indexed.
+See `cloudflare/d1/0001_initial_schema.sql`. Existing Firestore nested maps are retained as JSON text initially where a safe field-by-field conversion is not yet proven. Important query fields are normalized and indexed.
 
 ## R2 document handling
 - Store only opaque R2 object keys in D1; never store public object URLs.
