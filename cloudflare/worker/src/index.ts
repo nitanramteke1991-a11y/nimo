@@ -3,6 +3,7 @@ import { ApplicationAccessError, getApplication, listApplications } from "./appl
 import { ApplicationMutationError, assignApplication } from "./assignments";
 import { transitionApplicationStatus } from "./status";
 import { createApplicationDocument, getApplicationDocument, listApplicationDocuments, DocumentAccessError } from "./documents";
+import { cleanupExpiredApplicationDocuments } from "./retention";
 
 export interface Env {
   DB?: D1Database;
@@ -73,6 +74,13 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown> |
 }
 
 const worker = {
+  async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    if (!env.DB || !env.DOCUMENTS) {
+      throw new Error("Staging D1 and private R2 bindings are required for retention cleanup");
+    }
+    await cleanupExpiredApplicationDocuments(env.DB, env.DOCUMENTS);
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const pathname = url.pathname.startsWith("/api/v1/")
