@@ -1,61 +1,82 @@
 # NiMo Cloudflare migration (staged)
 
-## Status
-This branch contains a **design and schema foundation only**. It does not connect the mobile app to Cloudflare, create Cloudflare resources, copy Firebase data, change Firebase rules, or deploy anything.
+## Current implementation status
+
+This branch now contains:
+- An initial D1 schema proposal at `d1/0001_initial_schema.sql`.
+- A standalone TypeScript Worker project at `worker/`.
+- Implemented staging API routes: `GET /health`, `GET /me`, `GET /applications`, and `GET /applications/:id`.
+- Firebase ID-token verification via Firebase Identity Toolkit and active-role lookup in D1.
+- Customer and Manager/Operator application scoping, Admin read access, and explicit denial for retailer until its ownership model is approved.
+- Vitest tests, TypeScript checks, Wrangler dry-run and a GitHub Actions workflow.
+
+The Worker is **not deployed** and no D1 database has been created or connected. This is source code and automated checks only.
 
 ## Target architecture
-- Cloudflare D1: application/business data.
-- Private Cloudflare R2 bucket `nimo-private-documents`: original uploads and generated outputs, with public access disabled.
+
+- Cloudflare D1: application/business metadata.
+- Private Cloudflare R2 bucket `nimo-private-documents`: original uploads and generated outputs, public access disabled.
 - Cloudflare Workers: authenticated API; all database and object-storage access goes through this API.
 - Firebase Authentication: retained initially for existing phone OTP and Firebase ID-token identity.
 - Firebase Cloud Messaging: retained initially for push notifications.
 
-Do not remove Firebase Authentication or Messaging until the replacement has been tested in all three apps and a staged cutover is approved.
+Do not remove Firebase Authentication or Messaging until replacement workflows have passed end-to-end testing in all three apps and a staged cutover is approved.
 
-## Existing app findings (from current `main` source)
+## Existing app findings (from current customer app source)
+
 - The Flutter customer app uses Firebase Phone Authentication.
 - The app writes customer profile/authentication records to `auth` and `users`.
 - Applications are stored in `applications`; the current customer query filters by `createdBy.id`.
-- Uploaded files are currently stored in Firebase Storage and their download URLs are stored in application documents. Migration must replace URLs with private R2 object keys.
-- The current payment screen contains a payment secret embedded in client source. Treat it as compromised: revoke/rotate it in the payment provider dashboard and keep replacement secrets only in Worker secrets. Never commit secrets.
-- Application serialization currently appears to omit `metaData` in `ApplicationModal.toJson()`; fix separately with a regression test before relying on that field during migration.
+- Uploaded files are currently stored directly in Firebase Storage and their download URLs are saved in application documents. Migration must replace those URLs with private R2 object keys.
+- The current payment screen contains a payment secret embedded in client source. Treat it as compromised: revoke/rotate it in the payment provider dashboard. Keep replacement secrets only in Worker secrets; never copy them into app code, Git or chat.
+- Application serialization appears to omit `metaData` in `ApplicationModal.toJson()`; fix separately with a regression test before relying on that field during migration.
 
-## Roles and access contract
-- Customer: own applications, own documents, own payment status and eligible output only.
-- Admin: all applications; can review documents, assign work, set status, and mark completion.
-- Manager/Operator: one combined role; can read/download only applications assigned to that account and submit work/output. Cannot change roles or assign work to others.
-- Payment completion and output download authorization must be verified by the Worker, not trusted from the mobile client.
+## Implemented API access contract
 
-## Application lifecycle
-Preserve existing status values during import, then map them deliberately to the agreed lifecycle:
-submitted/pending -> under_review -> correction_required (if needed) -> assigned -> in_progress -> work_submitted -> completed -> payment_pending/paid -> downloadable.
-Do not assume legacy values are equivalent without inspecting real records.
+- Customer: own application metadata only.
+- Admin: all application metadata.
+- Manager/Operator: only currently assigned application metadata.
+- Retailer: denied until retailer-to-customer/application ownership rules are confirmed.
+- The API returns an allowlist of application fields and excludes R2 object keys and private document metadata.
+- Every protected request verifies a Firebase ID token; D1 roles are looked up using the verified Firebase UID.
+- Client-supplied UID or role values are never used to authorize requests.
 
-## Document retention
-- Do not delete documents for pending, assigned, in-progress, correction, or other non-completed applications.
-- Start the 7-day deletion schedule only after Admin marks an application Completed.
-- If an application is reopened or disputed before deletion, cancel the schedule.
-- Keep required metadata, payment evidence, and audit history according to applicable retention requirements.
-- Decide separately whether the final customer certificate/output must be retained longer than source documents before enabling deletion.
+## Not yet implemented
+
+- D1 provisioning, binding and migration/import of real Firestore data.
+- R2 binding, private upload/download and file lifecycle.
+- Admin assignment/reassignment endpoint.
+- Application status transition endpoint and audit trail writes.
+- Payment order creation, webhook verification and paid-output download gate.
+- FCM notification integration and scheduled seven-day document deletion.
+- Customer/Admin/Manager-Operator app API integration.
+- Runtime staging deployment and all three app end-to-end tests.
 
 ## Migration sequence
+
 1. Export and back up Firestore collections and Storage objects securely. Never commit exports or customer documents to Git.
-2. Inventory every collection, document shape, subcollection, query, and write path in Customer, Admin, and Manager/Operator apps.
-3. Finalize the D1 schema and mapping. The SQL in `d1/0001_initial_schema.sql` is a starting point, not a verified complete mapping.
-4. Implement Worker authentication by verifying Firebase ID tokens; enforce role and ownership checks on every route.
-5. Implement private R2 upload/download with short-lived authorization. Store object keys, not public URLs.
-6. Build an idempotent migration/import tool with counts, checksums, retry handling, and reconciliation.
-7. Test customer/admin/manager boundaries, assignment, notifications, payment verification, output downloads, and 7-day retention.
-8. Run a controlled dual-read or staged cutover, monitor, and only then consider disabling Firebase database/storage usage.
+2. Inspect every collection, document shape, subcollection, query and write path in Customer, Admin and Manager/Operator apps.
+3. Finalize the D1 schema and mapping. The SQL in `d1/0001_initial_schema.sql` remains a starter schema until reconciled with all app sources and a verified export.
+4. Create a separate staging D1 database and bind it to the Worker only after schema review.
+5. Configure Firebase project variables/secrets without committing them.
+6. Implement and test assignment, status, private R2 files, payment verification, notifications and retention.
+7. Run a controlled test with separate Customer, Admin and Manager/Operator accounts; verify cross-account and cross-assignment denial.
+8. Connect a dedicated test build. Keep current APKs and the legacy API unchanged.
+9. Only after all three apps pass and written approval is given, prepare a separate production cutover.
 
 ## Important blockers before live migration
+
 - Admin and Manager/Operator app source code and their full API/backend contracts have not yet been inspected; APK static reports alone are insufficient.
 - The legacy API host `nimo.himwater.org/api/v1` ownership and current backend availability must be confirmed.
+- Retailer ownership rules remain undefined.
+- Final certificate retention must be confirmed separately from the seven-day original-document deletion policy.
 - Current Firestore rules were previously shown as public read/write. Do not leave them public; however, do not publish a blanket deny rule because it would break existing apps. Plan a tested, role-aware rules transition.
-- Cloudflare account resources are not provisioned by this repository change. D1, Worker bindings, R2 credentials, secrets, and deployment still need to be configured in Cloudflare.
+- Cloudflare D1, Worker bindings, R2 credentials and secrets still need to be configured in Cloudflare. This repository change does not create those resources.
 - Free-tier quotas are limited and third-party OTP/payment charges may still apply.
 
 ## Safety rules
-- Never put R2 credentials, payment secrets, Firebase service-account keys, or customer data in Flutter code or Git.
-- Keep the R2 bucket private; no public bucket URL.
-- Do not delete Firebase data or disable Firebase services before successful reconciliation and user-approved cutover.
+
+- Never put R2 credentials, payment secrets, Firebase service-account keys or customer data in Flutter code or Git.
+- Keep the R2 bucket private; do not use public bucket URLs.
+- Do not delete Firebase data, disable Firebase services or shut down the legacy API before successful reconciliation and owner-approved cutover.
+- No production DNS, production website or installed APK changes are part of this branch.
