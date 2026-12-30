@@ -14,7 +14,7 @@ This API is isolated from the production website, legacy API host and installed 
 | PATCH | `/api/v1/applications/:id` | Role-checked status transition with status/audit events |
 | POST | `/api/v1/applications/:id/documents` | Authenticated binary upload to private R2 |
 | GET | `/api/v1/applications/:id/documents` | Safe document metadata list; never exposes R2 object keys |
-| GET | `/api/v1/applications/:id/documents/:documentId` | Authenticated document download streamed from private R2 |
+| GET | `/api/v1/applications/:id/documents/:documentId` | Authenticated document download streamed from private R2 |\n| GET | `/api/v1/notifications` | List only the signed-in user's in-app notifications |\n| PATCH | `/api/v1/notifications/:id/read` | Mark a notification read only for its recipient |
 
 ## Roles and document permissions
 
@@ -51,7 +51,7 @@ This API is isolated from the production website, legacy API host and installed 
 - The staging D1 database ID is configured in `wrangler.toml` as binding `DB`; SQL schema has not yet been applied.
 - No Worker has been deployed. Wrangler dry-run only bundles and validates code.
 - No customer/Admin/Manager APK has been connected to these endpoints.
-- No payment webhook or FCM notification integration exists yet. Scheduled seven-day source-document cleanup is implemented in code but not deployed or exercised against a real Cloudflare staging database/bucket.
+- No payment webhook or FCM push integration exists yet. The in-app notification read/list API is implemented, but notification creation from status changes and admin broadcast are not implemented yet. Scheduled seven-day source-document cleanup is implemented in code but not deployed or exercised against a real Cloudflare staging database/bucket.
 - Legacy API, Firebase data, APKs, production website and DNS remain unchanged.
 
 ## Staging setup — next steps
