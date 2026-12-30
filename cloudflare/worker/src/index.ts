@@ -2,9 +2,11 @@ import { authenticate, AuthServiceUnavailableError } from "./auth";
 import { ApplicationAccessError, getApplication, listApplications } from "./applications";
 import { ApplicationMutationError, assignApplication } from "./assignments";
 import { transitionApplicationStatus } from "./status";
+import { createApplicationDocument, getApplicationDocument, listApplicationDocuments, DocumentAccessError } from "./documents";
 
 export interface Env {
   DB?: D1Database;
+  DOCUMENTS?: R2Bucket;
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_WEB_API_KEY?: string;
   ENVIRONMENT?: string;
@@ -141,6 +143,58 @@ const worker = {
         );
       }
 
+      if (pathname.endsWith("/documents") && (request.method === "GET" || request.method === "POST")) {
+        if (!env.DOCUMENTS) {
+          return jsonResponse({ error: { code: "DOCUMENT_STORAGE_UNAVAILABLE", message: "Document service temporarily unavailable" } }, 503);
+        }
+        if (request.method === "GET") {
+          try {
+            const documents = await listApplicationDocuments(env.DB, env.DOCUMENTS, auth.identity!, applicationId);
+            return jsonResponse({ data: documents });
+          } catch (error) {
+            if (error instanceof DocumentAccessError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+            return jsonResponse({ error: { code: "DOCUMENT_SERVICE_ERROR", message: "Document request could not be completed" } }, 503);
+          }
+        }
+        const declaredSize = Number(request.headers.get("content-length") ?? "0");
+        if (!Number.isSafeInteger(declaredSize) || declaredSize <= 0 || declaredSize > 15 * 1024 * 1024) {
+          return jsonResponse({ error: { code: "FILE_SIZE_INVALID", message: "File must be between 1 byte and 15 MB" } }, 413);
+        }
+        const fileName = request.headers.get("x-file-name") ?? "document";
+        const documentKind = request.headers.get("x-document-kind") ?? "customer_upload";
+        const contentType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        try {
+          const bytes = await request.arrayBuffer();
+          if (bytes.byteLength !== declaredSize) return jsonResponse({ error: { code: "FILE_SIZE_MISMATCH", message: "Uploaded file size does not match Content-Length" } }, 400);
+          const result = await createApplicationDocument(env.DB, env.DOCUMENTS, auth.identity!, applicationId, { name: fileName, type: contentType, size: bytes.byteLength, arrayBuffer: async () => bytes }, documentKind);
+          return jsonResponse({ data: result }, 201);
+        } catch (error) {
+          if (error instanceof DocumentAccessError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+          return jsonResponse({ error: { code: "DOCUMENT_SERVICE_ERROR", message: "Document could not be stored" } }, 503);
+        }
+      }
+
+      const documentMatch = /^\/applications\/[^/]+\/documents\/([^/]+)$/.exec(pathname);
+      if (request.method === "GET" && documentMatch) {
+        if (!env.DOCUMENTS) return jsonResponse({ error: { code: "DOCUMENT_STORAGE_UNAVAILABLE", message: "Document service temporarily unavailable" } }, 503);
+        let documentId: string;
+        try { documentId = decodeURIComponent(documentMatch[1]); }
+        catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid document ID" } }, 400); }
+        try {
+          const result = await getApplicationDocument(env.DB, env.DOCUMENTS, auth.identity!, applicationId, documentId);
+          const fileName = (result.metadata.originalName ?? "document").replace(/["\\\r\n]/g, "_");
+          return new Response(result.object.body, { headers: {
+            "content-type": result.metadata.contentType ?? "application/octet-stream",
+            "content-length": String(result.object.size),
+            "content-disposition": "attachment; filename=\"" + fileName + "\"",
+            "cache-control": "private, no-store",
+            "x-content-type-options": "nosniff"
+          }});
+        } catch (error) {
+          if (error instanceof DocumentAccessError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+          return jsonResponse({ error: { code: "DOCUMENT_SERVICE_ERROR", message: "Document could not be retrieved" } }, 503);
+        }
+      }
       if (request.method === "PUT") {
         const body = await readJsonBody(request);
         const managerOperatorId = body?.managerOperatorId;
