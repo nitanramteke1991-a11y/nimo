@@ -42,7 +42,7 @@ This API is isolated from the production website, legacy API host and installed 
 - Only Admin can assign/reassign; target must be an active `manager_operator`.
 - Manager/Operator can move `assigned` → `in_progress` → `work_submitted`.
 - Admin controls review, correction, rejection and completion.
-- Admin completion records a deletion due date seven days later. Reopening clears that schedule. The scheduled deletion worker is not implemented yet.
+- Admin completion records a deletion due date seven days later. Reopening clears that schedule. A daily 02:00 UTC scheduled task checks due applications and deletes source/temporary uploads only; it deliberately preserves `generated_output` certificates so paid customer downloads remain available. Reopened or no-longer-due applications are skipped.
 - Status endpoints do not change payment state.
 
 ## Current limitations
@@ -51,7 +51,7 @@ This API is isolated from the production website, legacy API host and installed 
 - No D1 database has been created or bound yet.
 - No Worker has been deployed. Wrangler dry-run only bundles and validates code.
 - No customer/Admin/Manager APK has been connected to these endpoints.
-- No payment webhook, FCM notification integration or scheduled seven-day deletion job exists yet.
+- No payment webhook or FCM notification integration exists yet. Scheduled seven-day source-document cleanup is implemented in code but not deployed or exercised against a real Cloudflare staging database/bucket.
 - Legacy API, Firebase data, APKs, production website and DNS remain unchanged.
 
 ## Staging setup — next steps
