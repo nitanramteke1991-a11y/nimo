@@ -195,6 +195,13 @@ const worker = {
           return jsonResponse({ error: { code: "DOCUMENT_SERVICE_ERROR", message: "Document could not be retrieved" } }, 503);
         }
       }
+      if (pathname.includes("/documents")) {
+        return jsonResponse(
+          { error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed for document route" } },
+          405
+        );
+      }
+
       if (request.method === "PUT") {
         const body = await readJsonBody(request);
         const managerOperatorId = body?.managerOperatorId;
