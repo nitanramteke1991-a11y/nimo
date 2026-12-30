@@ -10,7 +10,7 @@ const application = {
   id: "app-1",
   customer_id: "customer-1",
   manager_operator_id: "manager-1",
-  status: "in_progress",
+  status: "pending",
   payment_status: "pending"
 };
 
