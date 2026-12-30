@@ -8,3 +8,9 @@ ENVIRONMENT = "staging"
 
 # Add the staging D1 database binding only after its database is created.
 # Never paste production database IDs or secrets into this file.
+
+# Add only after creating a separate private staging bucket in Cloudflare R2:
+# [[r2_buckets]]
+# binding = "DOCUMENTS"
+# bucket_name = "nimo-staging-private-documents"
+# Never bind the production nimo-private-documents bucket to staging.
