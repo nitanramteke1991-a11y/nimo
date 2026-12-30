@@ -6,10 +6,10 @@ This is the first API foundation for the NiMo Cloudflare migration. It is isolat
 
 | Method | Path | Behavior |
 |---|---|---|
-| GET | `/health` | Public minimal staging health response |
-| GET | `/me` | Verifies Firebase ID token and returns verified UID plus active D1 roles |
-| GET | `/applications` | Lists only applications allowed by the verified role |
-| GET | `/applications/:id` | Reads one application only when the caller owns it, is its current assignee, or is Admin |
+| GET | `/api/v1/health` | Public minimal staging health response |
+| GET | `/api/v1/me` | Verifies Firebase ID token and returns verified UID plus active D1 roles |
+| GET | `/api/v1/applications` | Lists only applications allowed by the verified role |
+| GET | `/api/v1/applications/:id` | Reads one application only when the caller owns it, is its current assignee, or is Admin |
 
 Role behavior:
 - `admin` and `super_admin`: all application records.
@@ -28,7 +28,7 @@ Application responses use an allowlist of safe metadata fields. R2 object keys a
 - No Worker has been deployed. `wrangler deploy --dry-run` only bundles the code and does not publish it.
 - The legacy API, Firebase data, current APKs, production website and DNS remain unchanged.
 
-Until the staging D1 database and Firebase configuration are bound, `/health` can respond but protected routes will return a service-unavailable response.
+Until the staging D1 database and Firebase configuration are bound, `/api/v1/health` can respond but protected routes will return a service-unavailable response.
 
 ## Local checks
 
