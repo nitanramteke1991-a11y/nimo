@@ -1,3 +1,5 @@
+import { authenticate, AuthServiceUnavailableError } from "./auth";
+
 export interface Env {
   DB?: D1Database;
   FIREBASE_PROJECT_ID?: string;
@@ -5,10 +7,7 @@ export interface Env {
   ENVIRONMENT?: string;
 }
 
-function jsonResponse(
-  body: unknown,
-  status = 200
-): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -29,6 +28,32 @@ const worker = {
           environment: env.ENVIRONMENT ?? "staging"
         }
       });
+    }
+
+    if (request.method === "GET" && url.pathname === "/me") {
+      try {
+        const identity = await authenticate(request, env);
+        if (!identity) {
+          return jsonResponse(
+            { error: { code: "UNAUTHORIZED", message: "Authentication required" } },
+            401
+          );
+        }
+        return jsonResponse({
+          data: { uid: identity.uid, roles: identity.roles }
+        });
+      } catch (error) {
+        if (error instanceof AuthServiceUnavailableError) {
+          return jsonResponse(
+            { error: { code: "AUTH_UNAVAILABLE", message: "Authentication service unavailable" } },
+            503
+          );
+        }
+        return jsonResponse(
+          { error: { code: "INTERNAL_ERROR", message: "Request could not be completed" } },
+          500
+        );
+      }
     }
 
     return jsonResponse(
