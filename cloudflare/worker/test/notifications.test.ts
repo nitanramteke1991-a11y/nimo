@@ -11,11 +11,14 @@ function makeEnv(role: string) {
   const prepare = vi.fn((sql: string) => {
     statements.push(sql);
     return {
-      bind: (..._values: unknown[]) => ({
+      bind: (...values: unknown[]) => ({
         all: async () => sql.includes("FROM user_roles")
           ? { results: [{ role }] }
           : { results: rows },
-        first: async () => null,
+        first: async () => sql.includes("SELECT id, read_at")
+          && values[1] === "customer-1"
+          ? { id: "notice-1", read_at: null }
+          : null,
         run: async () => ({ meta: { changes: 1 } })
       })
     };
@@ -67,4 +70,15 @@ describe("in-app notification API", () => {
     });
     expect(statements.some((sql) => /UPDATE notifications[\s\S]*WHERE id = \? AND user_id = \?/i.test(sql))).toBe(true);
   });
+
+  it("does not let another user mark someone else's notification as read", async () => {
+    const { env } = makeEnv("customer");
+    vi.stubGlobal("fetch", authFetch("customer-2"));
+    const response = await worker.fetch(new Request(
+      "https://nimo-staging-api.example.workers.dev/api/v1/notifications/notice-1/read",
+      { method: "PATCH", headers: { authorization: "Bearer other-customer-token" } }
+    ), env);
+    expect(response.status).toBe(404);
+  });
 });
+
