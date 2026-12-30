@@ -63,7 +63,7 @@ describe("private application documents", () => {
     const { bucket, objects } = makeBucket();
     const result = await createApplicationDocument(
       db, bucket, { uid: "customer-1", roles: ["customer"] }, "app-1",
-      { name: "my certificate.pdf", type: "application/pdf", size: 7, arrayBuffer: async () => new TextEncoder().encode("PDFDATA").buffer }
+      { name: "my certificate.pdf", type: "application/pdf", size: 7, arrayBuffer: async () => new TextEncoder().encode("%PDF-1.7").buffer }
     );
     expect(result).toMatchObject({ applicationId: "app-1", originalName: "my_certificate.pdf", contentType: "application/pdf" });
     expect(objects.size).toBe(1);
@@ -76,7 +76,7 @@ describe("private application documents", () => {
     const { bucket } = makeBucket();
     await expect(createApplicationDocument(
       db, bucket, { uid: "manager-2", roles: ["manager_operator"] }, "app-1",
-      { name: "scan.pdf", type: "application/pdf", size: 4, arrayBuffer: async () => new ArrayBuffer(4) }
+      { name: "scan.pdf", type: "application/pdf", size: 5, arrayBuffer: async () => new TextEncoder().encode("%PDF-").buffer }
     )).rejects.toBeInstanceOf(DocumentAccessError);
     expect(bucket.put).not.toHaveBeenCalled();
   });
