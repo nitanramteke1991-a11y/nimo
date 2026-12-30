@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS user_roles (
   user_id TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('customer', 'admin', 'manager_operator', 'super_admin')),
+  role TEXT NOT NULL CHECK (role IN ('customer', 'retailer', 'admin', 'manager_operator', 'super_admin')),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   assigned_by TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
