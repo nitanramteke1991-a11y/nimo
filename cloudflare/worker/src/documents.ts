@@ -24,6 +24,7 @@ interface ApplicationRow {
   customer_id: string;
   manager_operator_id: string | null;
   status: string;
+  payment_status: string;
 }
 
 interface DocumentRow {
@@ -74,7 +75,7 @@ async function loadApplication(
 ): Promise<ApplicationRow> {
   const application = await db
     .prepare(
-      `SELECT id, customer_id, manager_operator_id, status
+      `SELECT id, customer_id, manager_operator_id, status, payment_status
        FROM applications WHERE id = ? LIMIT 1`
     )
     .bind(applicationId)
@@ -227,7 +228,9 @@ export async function listApplicationDocuments(
      ORDER BY created_at ASC`
   ).bind(applicationId).all<DocumentRow>();
 
-  return (rows.results ?? [])\n    .filter((row) => !(identity.roles.includes("customer") && row.document_kind === "generated_output" && application.payment_status !== "paid"))\n    .map(metadata);
+  return (rows.results ?? [])
+    .filter((row) => !(identity.roles.includes("customer") && row.document_kind === "generated_output" && application.payment_status !== "paid"))
+    .map(metadata);
 }
 
 export async function getApplicationDocument(
@@ -250,7 +253,10 @@ export async function getApplicationDocument(
      LIMIT 1`
   ).bind(documentId, applicationId).first<DocumentRow>();
 
-  if (!row) throw new DocumentAccessError("Document not found", 404, "NOT_FOUND");\n  if (identity.roles.includes("customer") && row.document_kind === "generated_output" && application.payment_status !== "paid") {\n    throw new DocumentAccessError("Payment must be verified before downloading this document", 402, "PAYMENT_REQUIRED");\n  }
+  if (!row) throw new DocumentAccessError("Document not found", 404, "NOT_FOUND");
+  if (identity.roles.includes("customer") && row.document_kind === "generated_output" && application.payment_status !== "paid") {
+    throw new DocumentAccessError("Payment must be verified before downloading this document", 402, "PAYMENT_REQUIRED");
+  }
   const object = await bucket.get(row.r2_object_key);
   if (!object) throw new DocumentAccessError("Document file not found", 404, "FILE_NOT_FOUND");
   return { metadata: metadata(row), object };
