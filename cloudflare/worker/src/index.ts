@@ -152,7 +152,7 @@ const worker = {
       }
     }
 
-    const notificationReadMatch = /^\\/notifications\\/([^/]+)\\/read$/.exec(pathname);
+    const notificationReadMatch = /^\/notifications\/([^/]+)\/read$/.exec(pathname);
     if (notificationReadMatch && request.method === "PATCH") {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
