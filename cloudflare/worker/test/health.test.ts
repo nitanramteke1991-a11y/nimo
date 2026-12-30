@@ -15,6 +15,18 @@ describe("NiMo staging Worker router", () => {
     });
   });
 
+  it("supports the versioned API health path", async () => {
+    const response = await worker.fetch(
+      new Request("https://nimo-staging-api.example.workers.dev/api/v1/health"),
+      {} as never
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      data: { status: "ok", environment: "staging" }
+    });
+  });
+
   it("returns a generic 404 for unknown paths", async () => {
     const response = await worker.fetch(
       new Request("https://nimo-staging-api.example.workers.dev/not-a-route"),
