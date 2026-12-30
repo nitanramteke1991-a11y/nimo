@@ -61,7 +61,7 @@ Only after reviewing the code and confirming the Cloudflare account:
    npx wrangler d1 execute nimo-staging-db --remote --file ../d1/0001_initial_schema.sql
    ```
 
-5. Configure `FIREBASE_PROJECT_ID` as a Worker variable and `FIREBASE_WEB_API_KEY` as a Worker secret through Cloudflare/Wrangler. Never paste credentials into GitHub source, Flutter code or chat.
+5. Configure `FIREBASE_PROJECT_ID` as a Worker variable and `FIREBASE_WEB_API_KEY` as a Worker secret through Cloudflare/Wrangler. Never commit secrets or paste credentials into GitHub source, Flutter code or chat.
 6. Deploy only to the generated `workers.dev` staging hostname after explicit review. Do not add a custom domain, production route or DNS record.
 
 The Firebase Web API key is a project configuration value, not a service-account credential. It is still kept out of source code to make environment separation straightforward.
