@@ -28,6 +28,8 @@ This API is isolated from the production website, legacy API host and installed 
 ## Private file handling
 
 - R2 is accessed only through the Worker's private bucket binding. No public URL or direct client R2 credential is created.
+- Staging binding: `DOCUMENTS` → `nimo-staging-private-documents`. Keep Public Access disabled.
+- The production bucket `nimo-private-documents` is not bound to this staging Worker.
 - Only PDF, JPEG and PNG are accepted. The service checks the file signature as well as the declared MIME type.
 - Upload limit: 15 MB per file. The HTTP request must provide a valid Content-Length.
 - Original names are sanitized. Random object keys are stored in D1; API responses never reveal object keys.
@@ -45,27 +47,20 @@ This API is isolated from the production website, legacy API host and installed 
 
 ## Current limitations
 
+- The staging R2 binding is configured in Wrangler, but bucket existence and Cloudflare-side binding have not been independently verified from this workspace.
 - No D1 database has been created or bound yet.
-- No R2 bucket binding has been configured or deployed.
 - No Worker has been deployed. Wrangler dry-run only bundles and validates code.
 - No customer/Admin/Manager APK has been connected to these endpoints.
 - No payment webhook, FCM notification integration or scheduled seven-day deletion job exists yet.
 - Legacy API, Firebase data, APKs, production website and DNS remain unchanged.
 
-## Staging setup — not yet executed
+## Staging setup — next steps
 
-1. In Cloudflare R2, create a separate bucket named `nimo-staging-private-documents`. Keep Public Access disabled. Do not bind the existing `nimo-private-documents` bucket to staging.
-2. After the staging bucket exists, add this binding to the staging Wrangler configuration:
-
-   ```toml
-   [[r2_buckets]]
-   binding = "DOCUMENTS"
-   bucket_name = "nimo-staging-private-documents"
-   ```
-
-3. Create a separate staging D1 database and bind it as `DB`. Never use production data or the production D1 database for this pilot.
+1. Confirm in Cloudflare R2 that `nimo-staging-private-documents` exists and Public Access is disabled.
+2. Create a separate D1 database named `nimo-staging-db`. Do not use production data or the production D1 database.
+3. Add the generated D1 `database_id` to the commented `[[d1_databases]]` section in `wrangler.toml`, then uncomment that section.
 4. Review `../d1/0001_initial_schema.sql` against the real application schema before applying it to staging.
-5. Configure Firebase project settings outside source control. Never commit API secrets, R2 credentials, user tokens, customer files or production exports.
+5. Configure `FIREBASE_PROJECT_ID` and `FIREBASE_WEB_API_KEY` as Worker variables/secrets in Cloudflare; never commit secret values.
 6. Deploy only to the generated `workers.dev` staging hostname after explicit review. Do not add a custom domain, production route or DNS record.
 
-No Cloudflare resource, bucket, database, secret or deployment has been created by this code change. Cloudflare usage can exceed free quotas; do not assume unlimited free operation.
+No Cloudflare database, secret or deployment has been created by this code change. Cloudflare usage can exceed free quotas; do not assume unlimited free operation.
