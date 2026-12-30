@@ -48,7 +48,7 @@ This API is isolated from the production website, legacy API host and installed 
 ## Current limitations
 
 - The staging R2 binding is configured in Wrangler, but bucket existence and Cloudflare-side binding have not been independently verified from this workspace.
-- No D1 database has been created or bound yet.
+- The staging D1 database ID is configured in `wrangler.toml` as binding `DB`; SQL schema has not yet been applied.
 - No Worker has been deployed. Wrangler dry-run only bundles and validates code.
 - No customer/Admin/Manager APK has been connected to these endpoints.
 - No payment webhook or FCM notification integration exists yet. Scheduled seven-day source-document cleanup is implemented in code but not deployed or exercised against a real Cloudflare staging database/bucket.
@@ -58,8 +58,8 @@ This API is isolated from the production website, legacy API host and installed 
 
 1. Confirm in Cloudflare R2 that `nimo-staging-private-documents` exists and Public Access is disabled.
 2. Create a separate D1 database named `nimo-staging-db`. Do not use production data or the production D1 database.
-3. Add the generated D1 `database_id` to the commented `[[d1_databases]]` section in `wrangler.toml`, then uncomment that section.
-4. Review `../d1/0001_initial_schema.sql` against the real application schema before applying it to staging.
+3. The staging D1 binding `DB` is already configured in `wrangler.toml` using the database ID supplied for `nimo-staging-db`.
+4. Review `../d1/0001_initial_schema.sql` against the real application schema before applying it. After review, run from `cloudflare/worker`: `npx wrangler d1 execute nimo-staging-db --remote --file ../d1/0001_initial_schema.sql`. This command writes tables into the staging database; do not run it against production.
 5. Configure `FIREBASE_PROJECT_ID` and `FIREBASE_WEB_API_KEY` as Worker variables/secrets in Cloudflare; never commit secret values.
 6. Deploy only to the generated `workers.dev` staging hostname after explicit review. Do not add a custom domain, production route or DNS record.
 
