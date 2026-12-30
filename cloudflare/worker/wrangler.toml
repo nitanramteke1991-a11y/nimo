@@ -6,6 +6,9 @@ workers_dev = true
 [vars]
 ENVIRONMENT = "staging"
 
+[triggers]
+crons = ["0 2 * * *"] # Daily at 02:00 UTC; seven-day retention is enforced by D1 timestamps.
+
 # Separate staging database only. Add the database_id after creating it in Cloudflare.
 # [[d1_databases]]
 # binding = "DB"
