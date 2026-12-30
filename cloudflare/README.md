@@ -5,7 +5,7 @@
 This branch now contains:
 - An initial D1 schema proposal at `d1/0001_initial_schema.sql`.
 - A standalone TypeScript Worker project at `worker/`.
-- Implemented staging API routes: `GET /health`, `GET /me`, `GET /applications`, and `GET /applications/:id`.
+- Implemented staging API routes: `GET /api/v1/health`, `GET /api/v1/me`, `GET /api/v1/applications`, and `GET /api/v1/applications/:id`.
 - Firebase ID-token verification via Firebase Identity Toolkit and active-role lookup in D1.
 - Customer and Manager/Operator application scoping, Admin read access, and explicit denial for retailer until its ownership model is approved.
 - Vitest tests, TypeScript checks, Wrangler dry-run and a GitHub Actions workflow.
