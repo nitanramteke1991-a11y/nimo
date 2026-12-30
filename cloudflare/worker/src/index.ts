@@ -4,6 +4,7 @@ import { ApplicationMutationError, assignApplication } from "./assignments";
 import { transitionApplicationStatus } from "./status";
 import { createApplicationDocument, getApplicationDocument, listApplicationDocuments, DocumentAccessError } from "./documents";
 import { cleanupExpiredApplicationDocuments } from "./retention";
+import { listNotifications, markNotificationRead, NotificationAccessError } from "./notifications";
 
 export interface Env {
   DB?: D1Database;
@@ -121,6 +122,63 @@ const worker = {
           return jsonResponse(
             { error: { code: "FORBIDDEN", message: "Application access denied" } },
             403
+          );
+        }
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
+    }
+
+    if (pathname === "/notifications" && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) {
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
+      const rawLimit = Number(url.searchParams.get("limit") ?? "50");
+      try {
+        const data = await listNotifications(env.DB, auth.identity!, rawLimit);
+        return jsonResponse({ data });
+      } catch {
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
+    }
+
+    const notificationReadMatch = /^\\/notifications\\/([^/]+)\\/read$/.exec(pathname);
+    if (notificationReadMatch && request.method === "PATCH") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) {
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
+      let notificationId: string;
+      try {
+        notificationId = decodeURIComponent(notificationReadMatch[1]);
+      } catch {
+        return jsonResponse(
+          { error: { code: "BAD_REQUEST", message: "Invalid notification ID" } },
+          400
+        );
+      }
+      try {
+        const data = await markNotificationRead(env.DB, auth.identity!, notificationId);
+        return jsonResponse({ data });
+      } catch (error) {
+        if (error instanceof NotificationAccessError) {
+          return jsonResponse(
+            { error: { code: error.code, message: error.message } },
+            error.status
           );
         }
         return jsonResponse(
