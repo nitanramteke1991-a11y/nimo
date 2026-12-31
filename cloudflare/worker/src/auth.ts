@@ -16,6 +16,7 @@ interface FirebaseIdTokenClaims {
   exp?: unknown;
   iat?: unknown;
   auth_time?: unknown;
+  firebase?: { sign_in_provider?: unknown };
 }
 
 function logAuthDiagnostic(event: string, details: Record<string, string | number | boolean>): void {
@@ -59,6 +60,20 @@ function hasExpectedFirebaseClaims(
       && typeof iat === "number" && Number.isFinite(iat) && iat <= nowSeconds + 300
       && typeof authTime === "number" && Number.isFinite(authTime)
       && authTime <= nowSeconds + 300;
+  } catch {
+    return false;
+  }
+}
+
+
+function hasGoogleSignInProvider(idToken: string): boolean {
+  const parts = idToken.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const claims = JSON.parse(atob(padded)) as FirebaseIdTokenClaims;
+    return claims.firebase?.sign_in_provider === "google.com";
   } catch {
     return false;
   }
@@ -202,7 +217,9 @@ export async function authenticate(
 
     // A verified first-time account receives the Customer role automatically.
     // Never override an existing role or an Admin-created Manager/Operator invite.
-    if (firebaseUser.emailVerified === true && typeof firebaseUser.email === "string") {
+    if (firebaseUser.emailVerified === true
+        && typeof firebaseUser.email === "string"
+        && hasGoogleSignInProvider(match[1])) {
       databaseStage = "assign_customer_role";
       const customerEmail = firebaseUser.email.trim().toLowerCase();
       await env.DB.prepare(
