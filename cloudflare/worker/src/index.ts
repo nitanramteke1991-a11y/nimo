@@ -130,6 +130,9 @@ const worker = {
         if (request.method === "PUT" && recordId) {
           const body = await readJsonBody(request);
           if (!body) return jsonResponse({ error: { code: "BAD_REQUEST", message: "A JSON object is required" } }, 400);
+          if (!body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "A content payload object is required" } }, 400);
+          }
           const data = await saveAdminContent(env.DB, auth.identity!, collection, recordId, body);
           return jsonResponse({ data });
         }
