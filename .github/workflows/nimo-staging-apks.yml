@@ -59,6 +59,9 @@ jobs:
       - name: Generate app localizations
         run: flutter gen-l10n
 
+      - name: Analyze Customer app and shared role routing
+        run: flutter analyze lib/staging/customer_dashboard.dart lib/staging/role_gate_screen.dart lib/staging/nimo_staging_api.dart
+
       - name: Build Admin staging debug APK
         run: |
           flutter build apk --debug --flavor admin --build-name=1.0.30 --build-number=30 \
