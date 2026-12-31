@@ -5,8 +5,9 @@ from pathlib import Path
 import sqlite3
 
 ROOT = Path(__file__).resolve().parent
-SCHEMA = (ROOT / "0001_initial_schema.sql").read_text(encoding="utf-8")
-BOOTSTRAP = (ROOT / "0002_staging_role_bootstrap.sql").read_text(encoding="utf-8")
+D1_DIR = ROOT.parent
+SCHEMA = (D1_DIR / "0001_initial_schema.sql").read_text(encoding="utf-8")
+BOOTSTRAP = (D1_DIR / "0002_staging_role_bootstrap.sql").read_text(encoding="utf-8")
 
 ADMIN = "XexfayXEgkUy4MWf6H54NmxxAYn1"
 MANAGER = "Jz86ES2HKYQHTe1I5WmZxzBw6E33"
