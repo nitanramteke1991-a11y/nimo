@@ -359,7 +359,7 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
               ],
               const SizedBox(height: 12),
               const Text(
-                'कागदपत्रे आणि डाउनलोड सुविधा पुढील टप्प्यात जोडली जातील. या Staging आवृत्तीत Production डेटा वापरला जात नाही.',
+                'कागदपत्रे सुरक्षित Staging API मधूनच मिळतात. डाउनलोड करण्यासाठी इंटरनेट आवश्यक आहे.',
                 style: TextStyle(color: Colors.black54),
               ),
             ],
