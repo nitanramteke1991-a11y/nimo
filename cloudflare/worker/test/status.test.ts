@@ -7,8 +7,9 @@ const row = { id: "app-1", status: "assigned", manager_operator_id: "manager-1" 
 function makeDb(application: unknown = row, updateChanges = 1) {
   const update = vi.fn().mockResolvedValue({ meta: { changes: updateChanges } });
   const first = vi.fn().mockResolvedValue(application);
-  const prepare = vi.fn((_sql: string) => ({
-    bind: (..._values: unknown[]) => ({ first, run: update }),
+  const prepare = vi.fn((sql: string) => ({
+    sql,
+    bind: (...values: unknown[]) => ({ first, run: update, sql, values }),
     first,
     run: update
   }));
@@ -58,6 +59,18 @@ describe("application status transitions", () => {
       db, { uid: "admin-1", roles: ["admin"] }, "app-1", "under_review"
     )).resolves.toEqual({ id: "app-1", status: "under_review" });
     expect(batch).toHaveBeenCalledOnce();
+  });
+
+  it("blocks Admin reopening while a source document deletion is pending", async () => {
+    const { db, batch } = makeDb({ ...row, status: "completed" });
+    await transitionApplicationStatus(
+      db, { uid: "admin-1", roles: ["admin"] }, "app-1", "under_review"
+    );
+    const updateStatement = batch.mock.calls[0][0][0] as { sql: string; values: unknown[] };
+    expect(updateStatement.sql).toContain("NOT EXISTS");
+    expect(updateStatement.sql).toContain("document_kind != 'generated_output'");
+    expect(updateStatement.sql).toContain("documents_deleted_at IS NOT NULL");
+    expect(updateStatement.values).toContain(1);
   });
 
   it("does not allow a Manager/Operator to update an application assigned to someone else", async () => {
