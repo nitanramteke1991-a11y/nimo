@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1098603431564",
+    "project_id": "nimo-staging",
+    "storage_bucket": "nimo-staging.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1098603431564:android:b7fff890e95908fc235da9",
+        "android_client_info": {
+          "package_name": "com.nimo.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrR92Fo9nDelzTHQbUWLQfFvq7egyJBVg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1098603431564-qhg36j5a3d37r771igmig83rq0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
