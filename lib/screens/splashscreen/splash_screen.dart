@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:nimo/botton_nav_bar.dart';
 import 'package:nimo/providers/locals_provider.dart';
 import 'package:nimo/screens/languages/languages_screen.dart';
 import 'package:nimo/screens/login/login_screen.dart';
