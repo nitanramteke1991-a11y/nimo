@@ -23,7 +23,6 @@ permissions:
 
 jobs:
   worker:
-    if: contains(github.event.pull_request.changed_files, 'cloudflare/worker') || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     defaults:
       run:
