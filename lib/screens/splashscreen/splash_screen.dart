@@ -10,8 +10,9 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MySplashScreen extends StatefulWidget {
-  const MySplashScreen({this.screenTime = 3000, super.key});
+  const MySplashScreen({this.screenTime = 0, super.key});
 
+  // Optional branding hold for previews; production navigation is not delayed.
   final int screenTime;
 
   @override
@@ -19,7 +20,7 @@ class MySplashScreen extends StatefulWidget {
 }
 
 class _MySplashScreenState extends State<MySplashScreen> {
-  void checkLogin() async {
+  Future<void> checkLogin() async {
     final prefs = await SharedPreferences.getInstance();
     final isLogin = FirebaseAuth.instance.currentUser != null;
 
@@ -28,7 +29,9 @@ class _MySplashScreenState extends State<MySplashScreen> {
       localProv.setLocal(Locale(prefs.getString('lang')!));
     }
 
-    await Future.delayed(Duration(milliseconds: widget.screenTime));
+    if (widget.screenTime > 0) {
+      await Future.delayed(Duration(milliseconds: widget.screenTime));
+    }
     if (!mounted) return;
 
     if (!prefs.containsKey('lang')) {
