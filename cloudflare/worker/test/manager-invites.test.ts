@@ -10,9 +10,12 @@ function fakeDb(existing: boolean) {
     claimed_uid: null,
     is_active: 1
   }] }));
-  const prepare = vi.fn(() => ({
-    bind: vi.fn(() => ({ run, all, first: async () => null }))
-  }));
+  const statement = {
+    bind: vi.fn(() => ({ run, all, first: async () => null })),
+    all,
+    first: async () => null
+  };
+  const prepare = vi.fn(() => statement);
   return { db: { prepare } as never, prepare, run, all };
 }
 
