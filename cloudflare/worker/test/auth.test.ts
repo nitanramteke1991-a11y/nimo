@@ -80,6 +80,42 @@ describe("Firebase ID token authentication", () => {
     expect(prepare.mock.calls[0][0]).toContain("is_deactivated = 0");
   });
 
+  it("creates a D1 user profile from a verified Firebase account without granting a role", async () => {
+    const run = vi.fn().mockResolvedValue({ success: true });
+    const all = vi.fn().mockResolvedValue({ results: [] });
+    const bind = vi.fn().mockReturnValue({ run, all });
+    const prepare = vi.fn().mockReturnValue({ bind });
+    const env = {
+      DB: { prepare } as never,
+      FIREBASE_PROJECT_ID: PROJECT_ID,
+      FIREBASE_WEB_API_KEY: "test-web-api-key"
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        users: [{
+          localId: "firebase-user-123",
+          phoneNumber: "+918698648634",
+          displayName: "Test Customer",
+          email: "customer@example.test"
+        }]
+      }), { status: 200 })
+    ));
+
+    await expect(authenticate(new Request("https://example.test/me", {
+      headers: { authorization: `Bearer ${makeToken()}` }
+    }), env)).resolves.toEqual({ uid: "firebase-user-123", roles: [] });
+
+    expect(prepare.mock.calls[0][0]).toContain("INSERT INTO users");
+    expect(bind).toHaveBeenCalledWith(
+      "firebase-user-123",
+      "+918698648634",
+      "Test Customer",
+      "customer@example.test"
+    );
+    expect(run).toHaveBeenCalledOnce();
+    expect(prepare.mock.calls[1][0]).toContain("FROM user_roles");
+  });
+
   it("rejects a validly looked-up token issued for a different Firebase project", async () => {
     const { env, prepare } = makeEnv();
     const token = makeToken({
