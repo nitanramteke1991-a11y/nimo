@@ -4,12 +4,19 @@ on:
   pull_request:
     branches:
       - feature/cloudflare-data-migration
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: Type STAGING to run checks against the NiMo staging Worker
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   staging-api-smoke:
+    if: github.event_name == 'pull_request' || inputs.confirm_staging == 'STAGING'
     runs-on: ubuntu-latest
     steps:
       - name: Check staging health endpoint
