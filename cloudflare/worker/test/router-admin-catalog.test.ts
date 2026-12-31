@@ -3,17 +3,21 @@ import worker from "../src/index";
 import { makeFirebaseTestToken } from "./firebase-token";
 
 function makeEnv(role: string) {
-  const prepare = vi.fn((sql: string) => ({
-    bind: (..._values: unknown[]) => ({
-      all: async () => sql.includes("FROM categories")
-        ? { results: [{ id: "cat-1", name: "प्रमाणपत्र", active: 1, payload_json: JSON.stringify({ image: {} }) }] }
-        : sql.includes("FROM services")
-          ? { results: [{ id: "svc-1", name: "PAN", active: 1, payload_json: JSON.stringify({ price: 100, discountedPrice: 80, categories: ["cat-1"] }) }] }
-          : { results: sql.includes("user_roles") ? [{ role }] : [] },
-      first: async () => null,
-      run: async () => ({ meta: { changes: 1 } })
-    })
-  }));
+  const prepare = vi.fn((sql: string) => {
+    const all = async () => sql.includes("FROM categories")
+      ? { results: [{ id: "cat-1", name: "प्रमाणपत्र", active: 1, payload_json: JSON.stringify({ image: {} }) }] }
+      : sql.includes("FROM services")
+        ? { results: [{ id: "svc-1", name: "PAN", active: 1, payload_json: JSON.stringify({ price: 100, discountedPrice: 80, categories: ["cat-1"] }) }] }
+        : { results: sql.includes("user_roles") ? [{ role }] : [] };
+    return {
+      all,
+      bind: (..._values: unknown[]) => ({
+        all,
+        first: async () => null,
+        run: async () => ({ meta: { changes: 1 } })
+      })
+    };
+  });
   const batch = vi.fn(async () => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }]);
   return {
     DB: { prepare, batch } as never,
@@ -36,7 +40,7 @@ describe("Admin catalog routes", () => {
     vi.stubGlobal("fetch", authFetch("admin-1"));
     const env = makeEnv("admin");
     const services = await worker.fetch(new Request(
-      "https://nimo-staging-api.example.workers.dev/api/v1/admin/services",
+      "https://nimo-staging-api.example.workers.dev/api/v1/admin/services/svc-1",
       { headers: { authorization: `Bearer ${makeFirebaseTestToken("admin-1")}` } }
     ), env);
     expect(services.status).toBe(200);
