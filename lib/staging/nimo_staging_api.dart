@@ -66,6 +66,9 @@ class NimoStagingApi {
         case 'GET':
           response = await _client.get(uri, headers: headers);
           break;
+        case 'POST':
+          response = await _client.post(uri, headers: headers, body: jsonEncode(body));
+          break;
         case 'PUT':
           response = await _client.put(uri, headers: headers, body: jsonEncode(body));
           break;
@@ -117,6 +120,25 @@ class NimoStagingApi {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getAdminManagerOperatorInvites() async {
+    final payload = await _request('GET', '/admin/manager-operators');
+    final data = payload['data'];
+    if (data is! List) throw const NimoApiException('Manager/Operator यादी मिळाली नाही.');
+    return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  Future<void> addManagerOperator({
+    required String name,
+    required String phone,
+    required String email,
+  }) async {
+    await _request(
+      'POST',
+      '/admin/manager-operators',
+      body: <String, dynamic>{'name': name, 'phone': phone, 'email': email},
+    );
   }
 
   Future<void> assignApplication(String applicationId, String managerOperatorId) async {
