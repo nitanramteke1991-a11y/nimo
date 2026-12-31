@@ -4,7 +4,7 @@ import { createManagerOperatorInvite, listManagerOperatorInvites } from "../src/
 function fakeDb(existing: boolean) {
   const run = vi.fn(async () => ({ meta: { changes: existing ? 0 : 1 } }));
   const all = vi.fn(async () => ({ results: [{
-    email: "manager@example.com",
+    email: "manager@gmail.com",
     name: "Manager One",
     phone_e164: "+919876543210",
     claimed_uid: null,
@@ -22,9 +22,9 @@ describe("Manager/Operator invitations", () => {
     const result = await createManagerOperatorInvite(
       db,
       { uid: "admin-1", roles: ["admin"] },
-      { name: "Manager One", phone: "9876543210", email: " Manager@Example.com " }
+      { name: "Manager One", phone: "9876543210", email: " Manager@Gmail.com " }
     );
-    expect(result).toMatchObject({ name: "Manager One", phone: "+919876543210", email: "manager@example.com", status: "pending" });
+    expect(result).toMatchObject({ name: "Manager One", phone: "+919876543210", email: "manager@gmail.com", status: "pending" });
     expect(prepare).toHaveBeenCalled();
   });
 
@@ -33,7 +33,7 @@ describe("Manager/Operator invitations", () => {
     await expect(createManagerOperatorInvite(
       db,
       { uid: "manager-1", roles: ["manager_operator"] },
-      { name: "Manager One", phone: "9876543210", email: "manager@example.com" }
+      { name: "Manager One", phone: "9876543210", email: "manager@gmail.com" }
     )).rejects.toMatchObject({ status: 403 });
   });
 
@@ -50,7 +50,7 @@ describe("Manager/Operator invitations", () => {
     const { db } = fakeDb(false);
     const result = await listManagerOperatorInvites(db, { uid: "admin-1", roles: ["admin"] });
     expect(result).toEqual([{
-      email: "manager@example.com",
+      email: "manager@gmail.com",
       name: "Manager One",
       phone: "+919876543210",
       claimedUid: null,
