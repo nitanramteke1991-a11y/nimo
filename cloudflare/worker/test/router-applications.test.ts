@@ -19,7 +19,8 @@ function makeEnv(role: string, row = app) {
       all: async () => ({
         results: sql.includes("user_roles") ? [{ role }] : [row]
       }),
-      first: async () => row
+      first: async () => row,
+      run: async () => ({ success: true })
     }),
     all: async () => ({ results: [row] })
   }));
