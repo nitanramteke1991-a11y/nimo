@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cross_file/cross_file.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -189,6 +190,61 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
     if (mounted) setState(callback);
   }
 
+  Future<void> _uploadMedia(Map<String, dynamic> item) async {
+    final id = item['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+      final file = picked.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw const NimoApiException('फाईल वाचता आली नाही.');
+      }
+      final extension = (file.extension ?? '').toLowerCase();
+      final contentType = extension == 'pdf'
+          ? 'application/pdf'
+          : (extension == 'png' ? 'image/png' : 'image/jpeg');
+      setStateIfMounted(() => _saving = true);
+      final uploaded = await widget.api.uploadCatalogMedia(
+        widget.kind, id, bytes, contentType,
+      );
+      final originalPayload = item['payload'] is Map
+          ? Map<String, dynamic>.from(item['payload'] as Map)
+          : <String, dynamic>{};
+      final existingMedia = originalPayload['privateMedia'] is List
+          ? List<dynamic>.from(originalPayload['privateMedia'] as List)
+          : <dynamic>[];
+      existingMedia.add({
+        'storageKey': uploaded['storageKey'],
+        'contentType': uploaded['contentType'],
+        'sizeBytes': uploaded['sizeBytes'],
+        'name': file.name,
+      });
+      originalPayload['privateMedia'] = existingMedia;
+      await widget.api.saveCatalogRecord(widget.kind, id, {
+        'name': item['name'],
+        'active': item['active'] == true,
+        'payload': originalPayload,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('फाईल सुरक्षित Private R2 मध्ये अपलोड झाली.')),
+      );
+      _load();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is NimoApiException ? error.message : 'फाईल अपलोड करता आली नाही.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _edit(Map<String, dynamic>? existing) async {
     final original = Map<String, dynamic>.from(existing ?? {});
     final rawPayload = original['payload'];
@@ -297,16 +353,10 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
                     value: active,
                     onChanged: (value) => setDialogState(() => active = value),
                   ),
-                  if (_services)
-                    const Text(
-                      'Images आणि PDF metadata सध्या मूळ नोंदीतून जतन होतात. सुरक्षित private upload पुढील टप्प्यात जोडला जाईल.',
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
-                    )
-                  else
-                    const Text(
-                      'जुन्या Category image metadata मध्ये बदल न करता जतन केले जाईल. सुरक्षित image upload पुढील टप्प्यात जोडू.',
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
-                    ),
+                  const Text(
+                    'सेवा / Category जतन केल्यानंतर यादीतील Upload बटण वापरून JPG, PNG किंवा PDF (कमाल 10 MB) सुरक्षितपणे अपलोड करा.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
                 ],
               ),
             ),
@@ -443,7 +493,19 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
                     leading: Icon(_services ? Icons.miscellaneous_services : Icons.category, color: const Color(0xFFE91E63)),
                     title: Text(item['name']?.toString() ?? item['id']?.toString() ?? '-'),
                     subtitle: Text('${item['id']} • ${item['active'] == true ? 'सक्रिय' : 'बंद'}'),
-                    trailing: const Icon(Icons.edit),
+                    trailing: _saving
+                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'फोटो / PDF अपलोड',
+                                onPressed: () => _uploadMedia(item),
+                                icon: const Icon(Icons.upload_file),
+                              ),
+                              const Icon(Icons.edit),
+                            ],
+                          ),
                     onTap: _saving ? null : () => _edit(item),
                   ),
                 );
