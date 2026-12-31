@@ -181,14 +181,19 @@ class StagingApplicationDetail extends StatefulWidget {
 class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
   late Future<Map<String, dynamic>> _application;
   late Future<List<Map<String, dynamic>>> _documents;
+  late Future<List<Map<String, dynamic>>> _managerOperators;
   bool _saving = false;
   String? _downloadingDocumentId;
+  String? _selectedManagerOperatorId;
 
   @override
   void initState() {
     super.initState();
     _application = widget.api.getApplication(widget.applicationId);
     _documents = widget.api.getApplicationDocuments(widget.applicationId);
+    _managerOperators = widget.isAdmin
+        ? widget.api.getManagerOperators()
+        : Future.value(<Map<String, dynamic>>[]);
   }
 
   List<String> _allowedNext(String status) {
@@ -228,6 +233,29 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
       'pending': 'प्रलंबित',
     };
     return labels[status] ?? status;
+  }
+
+  Future<void> _assignManagerOperator(String managerOperatorId) async {
+    setState(() => _saving = true);
+    try {
+      await widget.api.assignApplication(widget.applicationId, managerOperatorId);
+      if (!mounted) return;
+      setState(() {
+        _application = widget.api.getApplication(widget.applicationId);
+        _saving = false;
+        _selectedManagerOperatorId = managerOperatorId;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('अर्ज Manager/Operator कडे नेमून दिला.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      final message = error is NimoApiException
+          ? error.message
+          : 'अर्ज नेमून देता आला नाही.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<void> _changeStatus(String next) async {
@@ -273,6 +301,85 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
               _detail('अर्ज ID', app['id']),
               _detail('ग्राहक ID', app['customer_id']),
               _detail('Manager/Operator ID', app['manager_operator_id']),
+              if (widget.isAdmin && ['under_review', 'assigned'].contains(status)) ...[
+                const SizedBox(height: 8),
+                const Text('Manager/Operator नियुक्त करा', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _managerOperators,
+                  builder: (context, managerSnapshot) {
+                    if (managerSnapshot.connectionState != ConnectionState.done) {
+                      return const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    if (managerSnapshot.hasError) {
+                      final error = managerSnapshot.error;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(error is NimoApiException
+                              ? error.message
+                              : 'Manager/Operator यादी लोड झाली नाही.'),
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _managerOperators = widget.api.getManagerOperators();
+                            }),
+                            child: const Text('पुन्हा प्रयत्न करा'),
+                          ),
+                        ],
+                      );
+                    }
+                    final managers = managerSnapshot.data ?? [];
+                    if (managers.isEmpty) {
+                      return const Text('सध्या सक्रिय Manager/Operator खाते उपलब्ध नाही.');
+                    }
+                    final currentId = app['manager_operator_id']?.toString();
+                    final selectedId = _selectedManagerOperatorId ??
+                        (managers.any((m) => m['id'] == currentId) ? currentId : null);
+                    return Column(
+                      children: [
+                        DropdownButtonFormField<String>(
+                          value: selectedId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            labelText: 'खाते निवडा',
+                          ),
+                          items: managers.map((manager) {
+                            final id = manager['id']?.toString() ?? '';
+                            final name = manager['name']?.toString();
+                            final email = manager['email']?.toString();
+                            final label = (name != null && name.isNotEmpty)
+                                ? name
+                                : (email != null && email.isNotEmpty ? email : id);
+                            return DropdownMenuItem<String>(
+                              value: id,
+                              child: Text('$label${email != null && email.isNotEmpty ? ' • $email' : ''}',
+                                  overflow: TextOverflow.ellipsis),
+                            );
+                          }).toList(),
+                          onChanged: _saving
+                              ? null
+                              : (value) => setState(() => _selectedManagerOperatorId = value),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: _saving || selectedId == null
+                                ? null
+                                : () => _assignManagerOperator(selectedId),
+                            icon: const Icon(Icons.assignment_ind),
+                            label: Text(_saving ? 'कृपया थांबा...' : 'अर्ज नेमून द्या'),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
               _detail('स्थिती', _label(status)),
               _detail('पेमेंट स्थिती', app['payment_status']),
               const Divider(height: 28),
