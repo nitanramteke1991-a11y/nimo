@@ -20,7 +20,8 @@ function makeToken(overrides: Record<string, unknown> = {}) {
 
 function makeEnv(roleRows: Array<{ role: string }> = []) {
   const all = vi.fn().mockResolvedValue({ results: roleRows });
-  const bind = vi.fn().mockReturnValue({ all });
+  const run = vi.fn().mockResolvedValue({ success: true });
+  const bind = vi.fn().mockReturnValue({ all, run });
   const prepare = vi.fn().mockReturnValue({ bind });
   return {
     env: {
@@ -30,7 +31,8 @@ function makeEnv(roleRows: Array<{ role: string }> = []) {
     },
     prepare,
     bind,
-    all
+    all,
+    run
   };
 }
 
@@ -77,7 +79,7 @@ describe("Firebase ID token authentication", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(String(fetchMock.mock.calls[0][0])).toContain("accounts:lookup");
     expect(bind).toHaveBeenCalledWith("firebase-user-123");
-    expect(prepare.mock.calls[0][0]).toContain("is_deactivated = 0");
+    expect(prepare.mock.calls[1][0]).toContain("is_deactivated = 0");
   });
 
   it("creates a D1 user profile from a verified Firebase account without granting a role", async () => {
