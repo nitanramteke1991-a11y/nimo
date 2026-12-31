@@ -63,12 +63,28 @@ android {
         }
     }
 
+    // A dedicated staging key may be supplied by GitHub Actions Secrets.
+    // Never commit the keystore or its passwords to the repository.
+    def stagingKeystorePath = System.getenv("NIMO_STAGING_KEYSTORE_PATH")
+    def stagingStorePassword = System.getenv("NIMO_STAGING_STORE_PASSWORD")
+    def stagingKeyAlias = System.getenv("NIMO_STAGING_KEY_ALIAS")
+    def stagingKeyPassword = System.getenv("NIMO_STAGING_KEY_PASSWORD")
+    if (stagingKeystorePath && stagingStorePassword && stagingKeyAlias && stagingKeyPassword) {
+        signingConfigs.create("staging") {
+            storeFile file(stagingKeystorePath)
+            storePassword stagingStorePassword
+            keyAlias stagingKeyAlias
+            keyPassword stagingKeyPassword
+        }
+    }
+
     buildTypes {
         release {
             signingConfig signingConfigs.release
         }
         debug {
-            signingConfig signingConfigs.debug
+            // Fall back to Android's ephemeral debug key until staging secrets are configured.
+            signingConfig signingConfigs.findByName("staging") ?: signingConfigs.debug
         }
     }
 }
