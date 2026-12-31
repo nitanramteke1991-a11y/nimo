@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: feature/cloudflare-data-migration
+          ref: feat/nimo-staging-admin-manager-apps
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
