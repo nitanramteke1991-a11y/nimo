@@ -133,7 +133,6 @@ const worker = {
       }
     }
     if (catalogMediaMatch && request.method === "PUT") {
-    if (catalogMediaMatch && request.method === "PUT") {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
       if (!env.DB || !env.DOCUMENTS) {
