@@ -21,6 +21,8 @@ class MySplashScreen extends StatefulWidget {
 class _MySplashScreenState extends State<MySplashScreen> {
   Future<void> checkLogin() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+
     final isLogin = FirebaseAuth.instance.currentUser != null;
 
     if (prefs.containsKey('lang')) {
