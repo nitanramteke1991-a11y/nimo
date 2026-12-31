@@ -33,3 +33,5 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run typecheck
+      - name: Verify staging D1 invitation migration
+        run: python3 ../d1/tests/test_manager_operator_invites_migration.py
