@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { makeFirebaseTestToken } from "./firebase-token";
 
 const app = {
   id: "app-customer-1",
@@ -42,7 +43,7 @@ describe("application API routes", () => {
 
     const response = await worker.fetch(
       new Request("https://nimo-staging-api.example.workers.dev/applications", {
-        headers: { authorization: "Bearer customer-token" }
+        headers: { authorization: `Bearer ${makeFirebaseTestToken("customer-1")}` }
       }),
       env
     );
@@ -59,7 +60,7 @@ describe("application API routes", () => {
 
     const response = await worker.fetch(
       new Request("https://nimo-staging-api.example.workers.dev/applications/app-customer-1", {
-        headers: { authorization: "Bearer customer-token" }
+        headers: { authorization: `Bearer ${makeFirebaseTestToken("customer-1")}` }
       }),
       env
     );
@@ -78,7 +79,7 @@ describe("application API routes", () => {
 
     const response = await worker.fetch(
       new Request("https://nimo-staging-api.example.workers.dev/applications", {
-        headers: { authorization: "Bearer retailer-token" }
+        headers: { authorization: `Bearer ${makeFirebaseTestToken("retailer-1")}` }
       }),
       env
     );

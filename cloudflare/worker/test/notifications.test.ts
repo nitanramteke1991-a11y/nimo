@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { makeFirebaseTestToken } from "./firebase-token";
 
 function makeEnv(role: string) {
   const rows = [{
@@ -48,7 +49,7 @@ describe("in-app notification API", () => {
     vi.stubGlobal("fetch", authFetch("customer-1"));
     const response = await worker.fetch(new Request(
       "https://nimo-staging-api.example.workers.dev/api/v1/notifications",
-      { headers: { authorization: "Bearer customer-token" } }
+      { headers: { authorization: `Bearer ${makeFirebaseTestToken("customer-1")}` } }
     ), env);
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -62,7 +63,7 @@ describe("in-app notification API", () => {
     vi.stubGlobal("fetch", authFetch("customer-1"));
     const response = await worker.fetch(new Request(
       "https://nimo-staging-api.example.workers.dev/api/v1/notifications/notice-1/read",
-      { method: "PATCH", headers: { authorization: "Bearer customer-token" } }
+      { method: "PATCH", headers: { authorization: `Bearer ${makeFirebaseTestToken("customer-1")}` } }
     ), env);
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -76,7 +77,7 @@ describe("in-app notification API", () => {
     vi.stubGlobal("fetch", authFetch("customer-2"));
     const response = await worker.fetch(new Request(
       "https://nimo-staging-api.example.workers.dev/api/v1/notifications/notice-1/read",
-      { method: "PATCH", headers: { authorization: "Bearer other-customer-token" } }
+      { method: "PATCH", headers: { authorization: `Bearer ${makeFirebaseTestToken("customer-2")}` } }
     ), env);
     expect(response.status).toBe(404);
   });

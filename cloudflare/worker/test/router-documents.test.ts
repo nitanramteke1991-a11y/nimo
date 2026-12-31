@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { makeFirebaseTestToken } from "./firebase-token";
 
 function makeEnv(role: string, paymentStatus = "pending") {
   const app = {
@@ -61,7 +62,7 @@ describe("private document API routes", () => {
     vi.stubGlobal("fetch", authFetch("manager-1"));
     const response = await worker.fetch(new Request(
       "https://nimo-staging-api.example.workers.dev/api/v1/applications/app-1/documents",
-      { headers: { authorization: "Bearer manager-token" } }
+      { headers: { authorization: `Bearer ${makeFirebaseTestToken("manager-1")}` } }
     ), env);
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -74,7 +75,7 @@ describe("private document API routes", () => {
     vi.stubGlobal("fetch", authFetch("customer-1"));
     const response = await worker.fetch(new Request(
       "https://nimo-staging-api.example.workers.dev/api/v1/applications/app-1/documents/doc-1",
-      { headers: { authorization: "Bearer customer-token" } }
+      { headers: { authorization: `Bearer ${makeFirebaseTestToken("customer-1")}` } }
     ), env);
     expect(response.status).toBe(402);
     expect(bucket.get).not.toHaveBeenCalled();
@@ -85,7 +86,7 @@ describe("private document API routes", () => {
     vi.stubGlobal("fetch", authFetch("customer-1"));
     const response = await worker.fetch(new Request(
       "https://nimo-staging-api.example.workers.dev/api/v1/applications/app-1/documents/doc-1",
-      { headers: { authorization: "Bearer customer-token" } }
+      { headers: { authorization: `Bearer ${makeFirebaseTestToken("customer-1")}` } }
     ), env);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");

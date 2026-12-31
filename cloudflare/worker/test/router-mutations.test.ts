@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { makeFirebaseTestToken } from "./firebase-token";
 
 function makeEnv(role: string, application: Record<string, unknown>) {
   const run = vi.fn().mockResolvedValue({ meta: { changes: 1 } });
@@ -56,7 +57,7 @@ describe("protected application mutation routes", () => {
       "https://nimo-staging-api.example.workers.dev/api/v1/applications/app-1",
       {
         method: "PUT",
-        headers: { authorization: "Bearer admin-token", "content-type": "application/json" },
+        headers: { authorization: `Bearer ${makeFirebaseTestToken("admin-1")}`, "content-type": "application/json" },
         body: JSON.stringify({ managerOperatorId: "manager-1" })
       }
     ), env);
@@ -78,7 +79,7 @@ describe("protected application mutation routes", () => {
       "https://nimo-staging-api.example.workers.dev/applications/app-1",
       {
         method: "PUT",
-        headers: { authorization: "Bearer manager-token", "content-type": "application/json" },
+        headers: { authorization: `Bearer ${makeFirebaseTestToken("manager-1")}`, "content-type": "application/json" },
         body: JSON.stringify({ managerOperatorId: "manager-2" })
       }
     ), env);
@@ -97,7 +98,7 @@ describe("protected application mutation routes", () => {
       "https://nimo-staging-api.example.workers.dev/api/v1/applications/app-1",
       {
         method: "PATCH",
-        headers: { authorization: "Bearer manager-token", "content-type": "application/json" },
+        headers: { authorization: `Bearer ${makeFirebaseTestToken("manager-1")}`, "content-type": "application/json" },
         body: JSON.stringify({ status: "in_progress" })
       }
     ), env);
@@ -119,7 +120,7 @@ describe("protected application mutation routes", () => {
       "https://nimo-staging-api.example.workers.dev/applications/app-1",
       {
         method: "PATCH",
-        headers: { authorization: "Bearer manager-token", "content-type": "application/json" },
+        headers: { authorization: `Bearer ${makeFirebaseTestToken("manager-1")}`, "content-type": "application/json" },
         body: JSON.stringify({ status: "completed" })
       }
     ), env);

@@ -1,6 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticate, AuthServiceUnavailableError } from "../src/auth";
 
+const PROJECT_ID = "bwi-nimo";
+const NOW = Math.floor(Date.now() / 1000);
+
+function makeToken(overrides: Record<string, unknown> = {}) {
+  const claims = {
+    aud: PROJECT_ID,
+    iss: `https://securetoken.google.com/${PROJECT_ID}`,
+    sub: "firebase-user-123",
+    exp: NOW + 3600,
+    iat: NOW,
+    auth_time: NOW,
+    ...overrides
+  };
+  const payload = btoa(JSON.stringify(claims)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  return `e30.${payload}.signature`;
+}
+
 function makeEnv(roleRows: Array<{ role: string }> = []) {
   const all = vi.fn().mockResolvedValue({ results: roleRows });
   const bind = vi.fn().mockReturnValue({ all });
@@ -8,7 +25,7 @@ function makeEnv(roleRows: Array<{ role: string }> = []) {
   return {
     env: {
       DB: { prepare } as never,
-      FIREBASE_PROJECT_ID: "bwi-nimo",
+      FIREBASE_PROJECT_ID: PROJECT_ID,
       FIREBASE_WEB_API_KEY: "test-web-api-key"
     },
     prepare,
@@ -27,9 +44,7 @@ describe("Firebase ID token authentication", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(
-      authenticate(new Request("https://example.test/me"), env)
-    ).resolves.toBeNull();
+    await expect(authenticate(new Request("https://example.test/me"), env)).resolves.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -39,28 +54,22 @@ describe("Firebase ID token authentication", () => {
       new Response(JSON.stringify({ error: { message: "INVALID_ID_TOKEN" } }), { status: 400 })
     ));
 
-    await expect(
-      authenticate(new Request("https://example.test/me", {
-        headers: { authorization: "Bearer invalid-token" }
-      }), env)
-    ).resolves.toBeNull();
+    await expect(authenticate(new Request("https://example.test/me", {
+      headers: { authorization: "Bearer invalid-token" }
+    }), env)).resolves.toBeNull();
   });
 
-  it("returns the verified Firebase UID and only active D1 roles", async () => {
-    const { env, prepare, bind } = makeEnv([
-      { role: "manager_operator" },
-      { role: "customer" }
-    ]);
+  it("returns the verified Firebase UID and only active D1 roles for the configured project", async () => {
+    const { env, prepare, bind } = makeEnv([{ role: "manager_operator" }, { role: "customer" }]);
+    const token = makeToken();
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ users: [{ localId: "firebase-user-123" }] }), { status: 200 })
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(
-      authenticate(new Request("https://example.test/me", {
-        headers: { authorization: "Bearer valid-firebase-token" }
-      }), env)
-    ).resolves.toEqual({
+    await expect(authenticate(new Request("https://example.test/me", {
+      headers: { authorization: `Bearer ${token}` }
+    }), env)).resolves.toEqual({
       uid: "firebase-user-123",
       roles: ["manager_operator", "customer"]
     });
@@ -71,14 +80,41 @@ describe("Firebase ID token authentication", () => {
     expect(prepare.mock.calls[0][0]).toContain("is_deactivated = 0");
   });
 
+  it("rejects a validly looked-up token issued for a different Firebase project", async () => {
+    const { env, prepare } = makeEnv();
+    const token = makeToken({
+      aud: "another-project",
+      iss: "https://securetoken.google.com/another-project"
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ users: [{ localId: "firebase-user-123" }] }), { status: 200 })
+    ));
+
+    await expect(authenticate(new Request("https://example.test/me", {
+      headers: { authorization: `Bearer ${token}` }
+    }), env)).resolves.toBeNull();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("rejects expired tokens", async () => {
+    const { env, prepare } = makeEnv();
+    const token = makeToken({ exp: NOW - 1 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ users: [{ localId: "firebase-user-123" }] }), { status: 200 })
+    ));
+
+    await expect(authenticate(new Request("https://example.test/me", {
+      headers: { authorization: `Bearer ${token}` }
+    }), env)).resolves.toBeNull();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
   it("fails closed with a service-unavailable error when Firebase cannot be reached", async () => {
     const { env } = makeEnv();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
 
-    await expect(
-      authenticate(new Request("https://example.test/me", {
-        headers: { authorization: "Bearer valid-firebase-token" }
-      }), env)
-    ).rejects.toBeInstanceOf(AuthServiceUnavailableError);
+    await expect(authenticate(new Request("https://example.test/me", {
+      headers: { authorization: "Bearer valid-firebase-token" }
+    }), env)).rejects.toBeInstanceOf(AuthServiceUnavailableError);
   });
 });
