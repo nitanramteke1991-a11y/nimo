@@ -10,7 +10,7 @@ on:
 
 jobs:
   seed-staging-roles:
-    if: ${{ inputs.confirm_staging_role_bootstrap == 'STAGING-ROLE-BOOTSTRAP' }}
+    if: ${{ inputs.confirm_staging_role_bootstrap == 'STAGING-ROLE-BOOTSTRAP' && github.ref == 'refs/heads/feat/staging-role-bootstrap' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: feature/cloudflare-data-migration
+          ref: feat/staging-role-bootstrap
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
