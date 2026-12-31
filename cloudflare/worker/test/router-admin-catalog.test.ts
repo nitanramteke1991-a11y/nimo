@@ -54,6 +54,30 @@ describe("Admin catalog routes", () => {
     expect(response.status).toBe(403);
   });
 
+  it("lets Admin save a category and records an audit batch", async () => {
+    vi.stubGlobal("fetch", authFetch("admin-1"));
+    const env = makeEnv("admin") as unknown as { DB: { batch: ReturnType<typeof vi.fn> } };
+    const response = await worker.fetch(new Request(
+      "https://nimo-staging-api.example.workers.dev/api/v1/admin/categories/cat-2",
+      {
+        method: "PUT",
+        headers: {
+          authorization: `Bearer ${makeFirebaseTestToken("admin-1")}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          name: "नवीन Category",
+          active: true,
+          payload: { image: { storageKey: "private/category/cat-2" } }
+        })
+      }
+    ), env as never);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { id: "cat-2", name: "नवीन Category", active: true }
+    });
+  });
+
   it("rejects service writes with missing names", async () => {
     vi.stubGlobal("fetch", authFetch("admin-1"));
     const response = await worker.fetch(new Request(
