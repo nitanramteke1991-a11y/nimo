@@ -12,7 +12,7 @@ export function makeFirebaseTestToken(uid: string) {
   };
   const payload = btoa(JSON.stringify(claims))
     .replace(/=/g, "")
-    .replace(/\\+/g, "-")
-    .replace(/\\//g, "_");
+    .split("+").join("-")
+    .split("/").join("_");
   return `e30.${payload}.signature`;
 }
