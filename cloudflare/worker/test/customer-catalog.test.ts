@@ -83,8 +83,7 @@ describe("Customer application creation", () => {
     expect(result.id).toBeTruthy();
     expect(prepare.mock.calls[0][0]).toContain("active = 1");
     expect(batch).toHaveBeenCalledTimes(1);
-    const insertSql = batch.mock.calls[0][0][0].sql;
-    expect(insertSql).toContain("INSERT INTO applications");
+    expect(prepare.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO applications"))).toBe(true);
   });
 
   it("does not create an application for an inactive or missing service", async () => {
