@@ -200,6 +200,25 @@ export async function authenticate(
       }
     }
 
+    // A verified first-time account receives the Customer role automatically.
+    // Never override an existing role or an Admin-created Manager/Operator invite.
+    if (firebaseUser.emailVerified === true && typeof firebaseUser.email === "string") {
+      databaseStage = "assign_customer_role";
+      const customerEmail = firebaseUser.email.trim().toLowerCase();
+      await env.DB.prepare(
+        `INSERT INTO user_roles (user_id, role, is_active, assigned_by)
+         SELECT ?, 'customer', 1, NULL
+         WHERE NOT EXISTS (
+           SELECT 1 FROM user_roles WHERE user_id = ?
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM manager_operator_invites
+           WHERE lower(email) = ? AND is_active = 1
+         )
+         ON CONFLICT(user_id, role) DO NOTHING`
+      ).bind(uid, uid, customerEmail).run();
+    }
+
     databaseStage = "read_user_roles";
     roleRows = await env.DB
       .prepare(
