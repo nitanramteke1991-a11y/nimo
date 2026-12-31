@@ -42,15 +42,7 @@ class _NimoRoleGateScreenState extends State<NimoRoleGateScreen> {
   }
 
   void _retry() {
-    setState(() {
-      _rolesFuture = _api.getMyRoles();
-    });
-  }
-
-  @override
-  void dispose() {
-    _api.dispose();
-    super.dispose();
+    setState(() => _rolesFuture = _api.getMyRoles());
   }
 
   @override
@@ -96,10 +88,7 @@ class _NimoRoleGateScreenState extends State<NimoRoleGateScreen> {
             onAction: _signOut,
           );
         }
-        return StagingDashboard(
-          role: nimoExpectedRole,
-          api: _api,
-        );
+        return StagingDashboard(role: nimoExpectedRole, api: _api);
       },
     );
   }
