@@ -42,32 +42,6 @@ class _StagingDashboardState extends State<StagingDashboard> {
     );
   }
 
-  Future<void> _downloadDocument(String documentId, String fileName) async {
-    setState(() => _downloadingDocumentId = documentId);
-    try {
-      final bytes = await widget.api.downloadApplicationDocument(
-        widget.applicationId,
-        documentId,
-      );
-      final directory = await getTemporaryDirectory();
-      final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      final file = File('${directory.path}/${DateTime.now().millisecondsSinceEpoch}_$safeName');
-      await file.writeAsBytes(bytes, flush: true);
-      if (!mounted) return;
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        text: 'NiMo अर्ज कागदपत्र: $fileName',
-      );
-    } catch (error) {
-      if (!mounted) return;
-      final message = error is NimoApiException
-          ? error.message
-          : 'कागदपत्र डाउनलोड करता आले नाही.';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-    } finally {
-      if (mounted) setState(() => _downloadingDocumentId = null);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -275,6 +249,34 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
+
+  Future<void> _downloadDocument(String documentId, String fileName) async {
+    setState(() => _downloadingDocumentId = documentId);
+    try {
+      final bytes = await widget.api.downloadApplicationDocument(
+        widget.applicationId,
+        documentId,
+      );
+      final directory = await getTemporaryDirectory();
+      final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final file = File('${directory.path}/${DateTime.now().millisecondsSinceEpoch}_$safeName');
+      await file.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'NiMo अर्ज कागदपत्र: $fileName',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is NimoApiException
+          ? error.message
+          : 'कागदपत्र डाउनलोड करता आले नाही.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _downloadingDocumentId = null);
+    }
+  }
+
 
   @override
   Widget build(BuildContext context) {
