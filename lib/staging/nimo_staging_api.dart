@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
@@ -128,6 +129,60 @@ class NimoStagingApi {
       '/applications/${Uri.encodeComponent(id)}',
       body: <String, dynamic>{'status': status},
     );
+  }
+
+  Future<List<Map<String, dynamic>>> getApplicationDocuments(String applicationId) async {
+    final payload = await _request(
+      'GET',
+      '/applications/${Uri.encodeComponent(applicationId)}/documents',
+    );
+    final data = payload['data'];
+    if (data is! List) {
+      throw const NimoApiException('कागदपत्रांची यादी मिळाली नाही.');
+    }
+    return data
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<Uint8List> downloadApplicationDocument(
+    String applicationId,
+    String documentId,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw const NimoApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const NimoApiException('लॉगिन टोकन उपलब्ध नाही.', statusCode: 401);
+    }
+
+    final uri = _uri(
+      '/applications/${Uri.encodeComponent(applicationId)}/documents/${Uri.encodeComponent(documentId)}',
+    );
+    late http.Response response;
+    try {
+      response = await _client.get(uri, headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/octet-stream',
+      });
+    } catch (_) {
+      throw const NimoApiException('कागदपत्र डाउनलोड करताना सर्व्हरशी संपर्क झाला नाही.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'कागदपत्र डाउनलोड करता आले नाही.';
+      try {
+        final payload = jsonDecode(response.body);
+        final error = payload is Map ? payload['error'] : null;
+        if (error is Map && error['message'] is String) {
+          message = error['message'] as String;
+        }
+      } catch (_) {}
+      throw NimoApiException(message, statusCode: response.statusCode);
+    }
+    return response.bodyBytes;
   }
 
   void dispose() => _client.close();
