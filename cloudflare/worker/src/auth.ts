@@ -6,7 +6,7 @@ export interface AuthContext {
 }
 
 interface FirebaseLookupResponse {
-  users?: Array<{ localId?: string }>;
+  users?: Array<{ localId?: string; phoneNumber?: string; displayName?: string; email?: string }>;
 }
 
 interface FirebaseIdTokenClaims {
@@ -109,8 +109,27 @@ export async function authenticate(
     return null;
   }
 
+  const firebaseUser = payload.users[0];
   let roleRows: { results?: Array<{ role: string }> };
   try {
+    await env.DB
+      .prepare(
+        `INSERT INTO users (id, phone_e164, name, email, created_at, updated_at)
+         VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+         ON CONFLICT(id) DO UPDATE SET
+           phone_e164 = COALESCE(excluded.phone_e164, users.phone_e164),
+           name = COALESCE(excluded.name, users.name),
+           email = COALESCE(excluded.email, users.email),
+           updated_at = excluded.updated_at`
+      )
+      .bind(
+        uid,
+        typeof firebaseUser.phoneNumber === "string" ? firebaseUser.phoneNumber : null,
+        typeof firebaseUser.displayName === "string" ? firebaseUser.displayName : null,
+        typeof firebaseUser.email === "string" ? firebaseUser.email : null
+      )
+      .run();
+
     roleRows = await env.DB
       .prepare(
         `SELECT user_roles.role AS role

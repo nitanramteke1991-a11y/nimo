@@ -21,7 +21,8 @@ describe("authenticated identity route", () => {
     const all = vi.fn().mockResolvedValue({
       results: [{ role: "admin" }]
     });
-    const bind = vi.fn().mockReturnValue({ all });
+    const run = vi.fn().mockResolvedValue({ success: true });
+    const bind = vi.fn().mockReturnValue({ all, run });
     const prepare = vi.fn().mockReturnValue({ bind });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ users: [{ localId: "admin-uid" }] }), { status: 200 })
