@@ -153,3 +153,46 @@ Manager/Operator ला Admin खाते व्यवस्थापन, स�
 ## 10. स्पष्ट मर्यादा
 
 या डिझाइन कमिटमध्ये Flutter implementation, Firebase/Cloudflare configuration, database migration, deployment, PR merge किंवा Production बदल केलेले नाहीत. पुढील implementation plan तयार करण्यापूर्वी मालकाने हा design/specification मजकूर मंजूर करणे आवश्यक आहे.
+
+
+## 11. Flipkart-inspired premium visual direction (NiMo original branding)
+
+The user requests a polished experience comparable in quality and visual organization to Flipkart's banner and menu patterns. Use familiar e-commerce-style interaction patterns as inspiration, but do not copy Flipkart's logo, wordmark, proprietary artwork, exact screen layouts, text, or distinctive brand assets. NiMo must remain visually identifiable as NiMo.
+
+### Shared visual language
+- NiMo pink brand accent, white/light neutral surfaces, strong readable typography, clean spacing, rounded but restrained cards, subtle elevation and clear hierarchy.
+- Prominent search/action field where it helps find applications, services, users or records; search must use supported backend data and must not be decorative.
+- Polished iconography, consistent category tiles, section headings, clear badges/status chips, and responsive promotional/announcement surfaces.
+- Use real NiMo brand artwork and admin-managed banner content. No random external images or placeholder numbers in production screens.
+
+### Customer-facing style patterns (only if Customer app is included in the approved scope)
+- Full-width hero banner carousel with correct aspect ratio, image fitting and optional dots/auto-advance; no cropped logo/text and no white side gutters.
+- Horizontally scrollable service/category icon rail with Marathi labels.
+- Admin-managed promotional/service banners and curated service sections.
+- Service cards with clear name, short description, price/eligibility only when verified by API, and a clear next action.
+- Persistent bottom navigation for Home, Categories/Services, Applications, Notifications and Profile (final count/order to be reconciled with existing app routes).
+- Search and banner clicks must open real service/detail destinations.
+
+### Admin premium dashboard patterns
+- Top header with NiMo identity, role label, notification/profile actions.
+- Admin announcement/hero banner slot for operational notices (not shopping promotions).
+- Visually distinct metric cards and quick-action/category icon grid for Applications, Manager/Operator Accounts, Services, Categories, Banners and Reports.
+- Sectioned recent applications list, clear status chips, filter/search controls where backed by API.
+- Hybrid bottom navigation plus More menu as specified above.
+
+### Manager/Operator premium dashboard patterns
+- Header with NiMo identity and role.
+- Work-priority/announcement banner for assigned tasks and important notices.
+- Quick-access icon grid for My Applications, Pending Documents, In Progress and Submitted Work, only where supported by API.
+- Application cards with status, service name and safe document-download action.
+- Hybrid bottom navigation plus More menu as specified above.
+
+### Banner and menu behavior
+- Admin-managed banners must support image, title, optional subtitle, active/inactive state, sort order and destination/action only to the extent supported by current content API. Do not invent unsupported CMS fields or silently change the API contract.
+- Banner images must load progressively, have a local branded fallback and never block first-screen rendering.
+- Menus must be role-specific, grouped by task, use Marathi labels and meaningful icons, and never show unauthorized destinations.
+- Avoid excessive animation; use subtle transitions and accessible reduced-motion behavior where feasible.
+- On small screens, keep tap targets comfortable and avoid horizontal overflow.
+
+### Scope clarification
+The current specification explicitly covers Admin and Manager/Operator. Customer app visual redesign is not automatically included; confirm separately before extending implementation to Customer screens. The user can approve a later Customer scope without changing the role/security rules in this spec.
