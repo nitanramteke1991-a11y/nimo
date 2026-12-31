@@ -191,6 +191,13 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
   }
 
   pay() async {
+    if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
+      setState(() {
+        isProcessing = false;
+        errorMessage = 'Payments are disabled in Staging builds.';
+      });
+      return;
+    }
     try {
       String firebaseOrderId = await createFirebaseOrderId();
 
