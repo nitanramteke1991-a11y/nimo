@@ -191,3 +191,11 @@ On 2026-12-31, the Staging Flutter app was extended to call the existing authent
 - Existing Worker authorization remains authoritative: Admin, the assigned Manager/Operator, and the owning customer have only their allowed access; customer generated outputs remain payment-gated.
 
 Flutter dependency and APK build checks are running through the existing draft PR #9. This UI cannot show legacy attachments until their actual bytes and metadata are safely migrated into Staging D1/private R2. No APK has been distributed, no PR merged, and no Production service changed.
+
+
+## Staging implementation update: Admin assignment workflow
+
+- Added Admin-only `GET /api/v1/manager-operators` backed by active `manager_operator` role rows and non-deactivated users. Response is limited to UID, display name, email and phone; it does not expose profile JSON or customer records.
+- Added Flutter API methods to load the directory and assign an application using the existing Admin-only `PUT /api/v1/applications/{id}` route.
+- Application detail UI now allows Admin to select an active Manager/Operator and assign/reassign applications in `under_review` or `assigned` status. Server-side authorization and audit event logic remain authoritative.
+- Worker tests cover Admin success and Manager/Operator denial. The latest Worker CI run for commit `41b0dcaab45b5549eb4a9201a998ece29793a6cd` passed. Staging APK build is still running; device testing has not happened.
