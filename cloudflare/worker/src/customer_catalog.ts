@@ -52,12 +52,17 @@ export async function listCustomerCatalog(
     payload_json: string;
   }>();
 
-  return (rows.results ?? []).map((row) => ({
-    ...parsePayload(row.payload_json),
+  return (rows.results ?? []).map((row) => {
+    const payload = parsePayload(row.payload_json);
+    // Private R2 storage keys are never returned by customer-facing catalog reads.
+    delete payload.privateMedia;
+    return {
+    ...payload,
     id: row.id,
     name: row.name,
     active: row.active === 1
-  }));
+  };
+  });
 }
 
 export interface CreateCustomerApplicationInput {
