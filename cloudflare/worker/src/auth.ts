@@ -130,6 +130,20 @@ export async function authenticate(
       )
       .run();
 
+    // Every verified, active Firebase identity receives the least-privilege
+    // customer role automatically. Existing Admin/Manager roles are preserved;
+    // deactivated users are never granted access.
+    await env.DB
+      .prepare(
+        `INSERT INTO user_roles (user_id, role, is_active, assigned_by)
+         SELECT id, 'customer', 1, NULL
+         FROM users
+         WHERE id = ? AND is_deactivated = 0
+         ON CONFLICT(user_id, role) DO UPDATE SET is_active = 1`
+      )
+      .bind(uid)
+      .run();
+
     roleRows = await env.DB
       .prepare(
         `SELECT user_roles.role AS role
