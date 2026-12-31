@@ -245,6 +245,68 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
     }
   }
 
+  Future<void> _viewMedia(Map<String, dynamic> item) async {
+    final payload = item['payload'] is Map
+        ? Map<String, dynamic>.from(item['payload'] as Map)
+        : <String, dynamic>{};
+    final media = payload['privateMedia'] is List
+        ? (payload['privateMedia'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        : <Map<String, dynamic>>[];
+    if (media.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('या नोंदीसाठी अपलोड केलेली फाईल नाही.')));
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Private फाईल्स'),
+        content: SizedBox(
+          width: 420,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: media.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final file = media[index];
+              final type = file['contentType']?.toString() ?? '';
+              return ListTile(
+                leading: Icon(type == 'application/pdf' ? Icons.picture_as_pdf : Icons.image),
+                title: Text(file['name']?.toString() ?? 'फाईल ${index + 1}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text(type),
+                trailing: IconButton(
+                  tooltip: 'सुरक्षित डाउनलोड / शेअर',
+                  icon: const Icon(Icons.download),
+                  onPressed: _saving ? null : () async {
+                    final key = file['storageKey']?.toString() ?? '';
+                    final id = item['id']?.toString() ?? '';
+                    if (key.isEmpty || id.isEmpty) return;
+                    setStateIfMounted(() => _saving = true);
+                    try {
+                      final bytes = await widget.api.downloadCatalogMedia(widget.kind, id, key);
+                      final dir = await getTemporaryDirectory();
+                      final safeName = (file['name']?.toString() ?? 'nimo-file').replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+                      final path = '${dir.path}/$safeName';
+                      final saved = await File(path).writeAsBytes(bytes, flush: true);
+                      await Share.shareXFiles([XFile(saved.path, mimeType: type)], text: 'NiMo Private Catalog File');
+                    } catch (error) {
+                      if (mounted) {
+                        final message = error is NimoApiException ? error.message : 'फाईल डाउनलोड करता आली नाही.';
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+                      }
+                    } finally {
+                      if (mounted) setState(() => _saving = false);
+                    }
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('बंद'))],
+      ),
+    );
+  }
+
   Future<void> _edit(Map<String, dynamic>? existing) async {
     final original = Map<String, dynamic>.from(existing ?? {});
     final rawPayload = original['payload'];
@@ -498,6 +560,11 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
                         : Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              IconButton(
+                                tooltip: 'Private फाईल्स पाहा / डाउनलोड',
+                                onPressed: () => _viewMedia(item),
+                                icon: const Icon(Icons.folder_open),
+                              ),
                               IconButton(
                                 tooltip: 'फोटो / PDF अपलोड',
                                 onPressed: () => _uploadMedia(item),
