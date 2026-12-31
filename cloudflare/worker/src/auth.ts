@@ -64,7 +64,7 @@ export async function authenticate(
   env: Env
 ): Promise<AuthContext | null> {
   const authorization = request.headers.get("authorization") ?? "";
-  const match = /^Bearer\\s+([^\\s]+)$/i.exec(authorization);
+  const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
   if (!match) return null;
 
   if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_WEB_API_KEY || !env.DB) {
