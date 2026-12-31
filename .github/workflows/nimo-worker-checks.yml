@@ -2,6 +2,7 @@ name: NiMo Worker checks
 # Notification and document authorization behavior is covered by the Worker test suite.
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/cloudflare-data-migration
