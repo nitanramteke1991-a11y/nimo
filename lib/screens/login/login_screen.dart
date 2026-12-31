@@ -1,16 +1,9 @@
-import 'dart:developer';
-import 'dart:ffi';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/gestures.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/material.dart';
 import 'package:nimo/constant/constants.dart';
-import 'package:nimo/providers/auth_provider.dart';
 import 'package:nimo/providers/locals_provider.dart';
-import 'package:nimo/screens/policies/about_us_screen.dart';
-import 'package:nimo/widgets/submit_button.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:nimo/staging/role_gate_screen.dart';
 import 'package:provider/provider.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -20,531 +13,150 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
+class _LoginScreenState extends State<LoginScreen> {
+  bool _loading = false;
 
-  late Animation<Offset> _slideleftAnimation;
-  late Animation<Offset> _sliderightAnimation;
+  Future<void> _signInWithGoogle() async {
+    if (_loading) return;
+    setState(() => _loading = true);
 
-  final TextEditingController _phoneNoController = TextEditingController();
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _referalController = TextEditingController();
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _pincodeController = TextEditingController();
-  final TextEditingController _districtController = TextEditingController();
-
-  final _form = GlobalKey<FormState>();
-
-  bool wantToLogin = true;
-  bool loading = false;
-  bool _termsAccepted = false;
-
-  void login(context) async {
-    // loadingSnacbar(context);
-    if (_form.currentState!.validate()) {
-      final authProv = Provider.of<UserAuth>(context, listen: false);
-      authProv.updateLoginDetails(
-          name: _nameController.text, email: _emailController.text);
-      await authProv
-          .signin(context: context, phone: _phoneNoController.text)
-          .then((value) {});
-    }
-  }
-
-  Future<void> onLogin(context) async {
-    final auth = Provider.of<UserAuth>(context, listen: false);
-
-    if (_form.currentState!.validate()) {
-      setState(() {
-        loading = true;
-      });
-      bool isnew = await auth.isNewUser('+91${_phoneNoController.text}');
-
-      if (isnew) {
-        setState(() {
-          loading = false;
-        });
-        showMyDialoge(
-            context: context,
-            content: Text(AppLocalizations.of(context)!.noAccountFound),
-            no: AppLocalizations.of(context)!.okay,
-            yes: AppLocalizations.of(context)!.creatAccount,
-            onYes: () {
-              Navigator.pop(context);
-              _animationController.reset();
-              _animationController.forward();
-              _phoneNoController.clear();
-              setState(() {
-                wantToLogin = false;
-              });
-            });
-      } else {
-        setState(() {
-          loading = false;
-        });
-        // auth.updateIUserName(_nameController.text, _emailController.text);
-        await auth.signin(context: context, phone: _phoneNoController.text);
+    try {
+      // Use the native Android Google Sign-In flow instead of a browser
+      // Custom Tab. Firebase then validates the Google ID token.
+      final googleUser = await GoogleSignIn(scopes: ['email']).signIn();
+      if (googleUser == null) {
+        return; // The user cancelled the account picker.
       }
-    }
-  }
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final userCredential =
+          await FirebaseAuth.instance.signInWithCredential(credential);
 
-  Future<void> onCreateAccount(context) async {
-    if (!_termsAccepted) {
+      if (userCredential.user == null || userCredential.user!.email == null) {
+        throw FirebaseAuthException(
+          code: 'missing-google-account',
+          message: 'Google खात्याची माहिती मिळाली नाही.',
+        );
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const NimoRoleGateScreen(),
+        ),
+        (_) => false,
+      );
+    } on FirebaseAuthException catch (error) {
+      debugPrint('NiMo Google/Firebase sign-in failed: ${error.code}');
+      if (!mounted) return;
+      final message = switch (error.code) {
+        'account-exists-with-different-credential' =>
+          'या ईमेलसाठी दुसरी लॉगिन पद्धत नोंदलेली आहे. मदतीसाठी Admin शी संपर्क करा.',
+        'network-request-failed' =>
+          'इंटरनेट कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.',
+        'operation-not-allowed' =>
+          'Google लॉगिन सुरू केलेले नाही. कृपया Admin शी संपर्क करा.',
+        'user-disabled' => 'हे खाते बंद केले आहे. Admin शी संपर्क करा.',
+        'missing-google-account' => 'Google खात्याची माहिती मिळाली नाही.',
+        _ => 'Google लॉगिन अयशस्वी झाले. पुन्हा प्रयत्न करा.',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Please accept the terms and conditions"),
-          backgroundColor: Colors.red,
+          content: Text('लॉगिन करता आले नाही. कृपया पुन्हा प्रयत्न करा.'),
         ),
       );
-      return;
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
-
-    final auth = Provider.of<UserAuth>(context, listen: false);
-
-    if (_form.currentState!.validate()) {
-      setState(() {
-        loading = true;
-      });
-      bool isnew = await auth.isNewUser('+91${_phoneNoController.text}');
-      log("message me is new user $isnew");
-      if (!isnew) {
-        setState(() {
-          loading = false;
-        });
-        showMyDialoge(
-            context: context,
-            content: Text(AppLocalizations.of(context)!
-                .accountExist("+91${_phoneNoController.text}")),
-            no: AppLocalizations.of(context)!.okay,
-            yes: AppLocalizations.of(context)!.login,
-            onYes: () {
-              Navigator.pop(context);
-              _animationController.reset();
-              _animationController.forward();
-              _emailController.clear();
-              _nameController.clear();
-              _phoneNoController.clear();
-              _referalController.clear();
-              setState(() {
-                wantToLogin = true;
-              });
-            });
-      } else {
-        log("message me else you are not logged in");
-        setState(() {
-          loading = false;
-        });
-
-        auth.updateLoginDetails(
-          name: _nameController.text,
-          email: _emailController.text,
-          pincode: _pincodeController.text,
-          district: _districtController.text,
-          referalCode: _referalController.text,
-        );
-
-        await auth.signin(context: context, phone: _phoneNoController.text);
-      }
-    }
-  }
-
-  @override
-  void initState() {
-    _animationController = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 300))
-      ..forward();
-
-    _slideleftAnimation = Tween<Offset>(
-            begin: const Offset(2.0, 0.0), end: const Offset(0.0, 0.0))
-        .animate(_animationController);
-    _sliderightAnimation = Tween<Offset>(
-            begin: const Offset(-2.0, 0.0), end: const Offset(0.0, 0.0))
-        .animate(_animationController);
-
-    super.initState();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 20),
-        width: double.infinity,
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              const SafeArea(
-                  child: AppLogo(
-                height: 50,
-              )),
-              const SizedBox(
-                height: 80,
-              ),
-              SlideTransition(
-                position:
-                    wantToLogin ? _sliderightAnimation : _slideleftAnimation,
-                child: Container(
-                  child: wantToLogin ? loginForm(context) : signUpForm(context),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: Container(
-        height: 40,
-        alignment: Alignment.center,
-        child: Consumer<LocalProvider>(
-          builder: (context, local, child) {
-            return Text("Version ~ ${local.appVersion ?? '1.0.4'}");
-          },
-        ),
-      ),
-    );
-  }
-
-  Padding loginForm(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            MyboldText(
-              text: AppLocalizations.of(context)!.login,
-              size: 28,
-            ),
-            const SizedBox(
-              height: 5,
-            ),
-            Text(
-              AppLocalizations.of(context)!.enterphoneNo,
-              style: textDesSize15,
-            ),
-            const SizedBox(
-              height: 50,
-            ),
-            TextFormField(
-              controller: _phoneNoController,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                prefixIcon: Container(
-                  width: 70,
-                  padding: const EdgeInsets.only(bottom: 2.5),
-                  alignment: Alignment.center,
-                  child: Text(
-                    '+91',
-                    style: textstyle17,
-                  ),
-                ),
-                hintText: AppLocalizations.of(context)!.enterphoneNo,
-              ),
-              keyboardType: TextInputType.number,
-              validator: (value) {
-                if (value!.isEmpty) {
-                  return AppLocalizations.of(context)!
-                      .pleaseEnter(AppLocalizations.of(context)!.phoneNumber);
-                } else if (value.length < 10) {
-                  return AppLocalizations.of(context)!.pleaseEnter(
-                      "${AppLocalizations.of(context)!.valid.toLowerCase()} ${AppLocalizations.of(context)!.phoneNumber.toLowerCase()}.");
-                } else {
-                  return null;
-                }
-              },
-            ),
-            const SizedBox(
-              height: 30,
-            ),
-            SubmitButton(
-                onTap: () async {
-                  await onLogin(context);
-                },
-                loading: loading,
-                lable: AppLocalizations.of(context)!.genrateOTP),
-            const SizedBox(
-              height: 20,
-            ),
-            RichText(
-                text: TextSpan(
-                    text: AppLocalizations.of(context)!.donthaveAcc,
-                    style: const TextStyle(color: myBlack, fontSize: 15),
-                    children: [
-                  TextSpan(
-                      recognizer: TapGestureRecognizer()
-                        ..onTap = () {
-                          _phoneNoController.clear();
-                          setState(() {
-                            wantToLogin = false;
-                          });
-                          _animationController.reset();
-                          _animationController.forward();
-                        },
-                      text: AppLocalizations.of(context)!.signin,
-                      style: const TextStyle(color: myPrimaryColor))
-                ])),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Padding signUpForm(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            MyboldText(
-              text: AppLocalizations.of(context)!.signup,
-              size: 28,
-            ),
-            const SizedBox(
-              height: 5,
-            ),
-            Text(
-              AppLocalizations.of(context)!.enteryourDetails,
-              style: textDesSize15,
-            ),
-            const SizedBox(
-              height: 50,
-            ),
-            TextFormField(
-              controller: _nameController,
-              keyboardType: TextInputType.name,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                prefixIcon:
-                    const SizedBox(width: 70, child: Icon(Icons.person)),
-                hintText: AppLocalizations.of(context)!.enterName,
-              ),
-              validator: (value) {
-                if (value!.isEmpty) {
-                  return AppLocalizations.of(context)!
-                      .pleaseEnter(AppLocalizations.of(context)!.name);
-                } else {
-                  return null;
-                }
-              },
-            ),
-            const SizedBox(
-              height: 10,
-            ),
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                prefixIcon: const SizedBox(width: 70, child: Icon(Icons.email)),
-                hintText: AppLocalizations.of(context)!.enteremailAddress,
-              ),
-              validator: (value) {
-                String pattern =
-                    r'^[\w-]+(\.[\w-]+)*@([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,7}$';
-                final regex = RegExp(pattern);
-                if (value!.trim().isEmpty) {
-                  return AppLocalizations.of(context)!.pleaseEnter(
-                      AppLocalizations.of(context)!.emailAddress.toLowerCase());
-                } else if (!regex.hasMatch(value.trim())) {
-                  return AppLocalizations.of(context)!.pleaseEnter(
-                      "${AppLocalizations.of(context)!.valid.toLowerCase()} ${AppLocalizations.of(context)!.emailAddress.toLowerCase()}.");
-                } else {
-                  return null;
-                }
-              },
-            ),
-            const SizedBox(
-              height: 10,
-            ),
-            TextFormField(
-              controller: _pincodeController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                prefixIcon:
-                    const SizedBox(width: 70, child: Icon(Icons.person)),
-                hintText: AppLocalizations.of(context)!.pincode,
-              ),
-              validator: (value) {
-                if (value!.isEmpty) {
-                  return AppLocalizations.of(context)!.pleaseEnter(
-                      AppLocalizations.of(context)!.pincode.toLowerCase());
-                } else {
-                  return null;
-                }
-              },
-            ),
-            const SizedBox(
-              height: 10,
-            ),
-            TextFormField(
-              controller: _districtController,
-              keyboardType: TextInputType.name,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                prefixIcon:
-                    const SizedBox(width: 70, child: Icon(Icons.person)),
-                hintText: AppLocalizations.of(context)!.district,
-              ),
-              validator: (value) {
-                if (value!.isEmpty) {
-                  return AppLocalizations.of(context)!.pleaseEnter(
-                      AppLocalizations.of(context)!.district.toLowerCase());
-                } else {
-                  return null;
-                }
-              },
-            ),
-            const SizedBox(
-              height: 10,
-            ),
-            TextFormField(
-              controller: _phoneNoController,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                prefixIcon: Container(
-                  width: 70,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.only(bottom: 2.5),
-                  child: Text(
-                    '+91',
-                    style: textstyle17,
-                  ),
-                ),
-                hintText: AppLocalizations.of(context)!.enterphoneNo,
-              ),
-              keyboardType: TextInputType.number,
-              validator: (value) {
-                if (value!.isEmpty) {
-                  return AppLocalizations.of(context)!.pleaseEnter(
-                      "${AppLocalizations.of(context)!.phoneNumber}.");
-                } else if (value.length < 10) {
-                  return AppLocalizations.of(context)!.pleaseEnter(
-                      "${AppLocalizations.of(context)!.valid.toLowerCase()} ${AppLocalizations.of(context)!.phoneNumber}");
-                } else {
-                  return null;
-                }
-              },
-            ),
-            const SizedBox(
-              height: 10,
-            ),
-            TextFormField(
-              controller: _referalController,
-              keyboardType: TextInputType.name,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                prefixIcon:
-                    const SizedBox(width: 70, child: Icon(Icons.people)),
-                hintText: "referal Code",
-              ),
-            ),
-            const SizedBox(
-              height: 20,
-            ),
-            Row(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Checkbox(
-                  value: _termsAccepted,
-                  onChanged: (value) {
-                    setState(() {
-                      _termsAccepted = value!;
-                    });
-                  },
-                  activeColor: myPrimaryColor,
+                const AppLogo(height: 76),
+                const SizedBox(height: 28),
+                const Text(
+                  'NiMo मध्ये प्रवेश करा',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.bold,
+                    color: myBlack,
+                  ),
                 ),
-                Expanded(
-                  child: RichText(
-                    text: TextSpan(
-                      text: "I accept the ",
-                      style: const TextStyle(color: myBlack, fontSize: 14),
-                      children: [
-                        TextSpan(
-                          text: "Terms and Conditions",
-                          style: const TextStyle(
-                            color: myPrimaryColor,
-                            fontWeight: FontWeight.bold,
-                            decoration: TextDecoration.underline,
-                          ),
-                          recognizer: TapGestureRecognizer()
-                            ..onTap = () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      const termsAndCondtionScreen(),
-                                ),
-                              );
-                            },
-                        ),
-                      ],
+                const SizedBox(height: 10),
+                const Text(
+                  'तुमच्या Google खात्याने सुरक्षित लॉगिन करा. SMS OTP ची गरज नाही.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, color: Colors.black54),
+                ),
+                const SizedBox(height: 32),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    onPressed: _loading ? null : _signInWithGoogle,
+                    icon: _loading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.account_circle, size: 23),
+                    label: Text(
+                      _loading ? 'कृपया थांबा...' : 'Google ने लॉगिन करा',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: myPrimaryColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'प्रवेशाची परवानगी Admin कडून नियंत्रित केली जाते.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Colors.black54),
                 ),
               ],
             ),
-            const SizedBox(
-              height: 20,
-            ),
-            SubmitButton(
-                onTap: () async {
-                  await onCreateAccount(context);
-                },
-                loading: loading,
-                lable: AppLocalizations.of(context)!.genrateOTP),
-            const SizedBox(
-              height: 20,
-            ),
-            RichText(
-                text: TextSpan(
-                    text:
-                        "${AppLocalizations.of(context)!.alreadyHaveAccount} ",
-                    style: const TextStyle(color: myBlack, fontSize: 15),
-                    children: [
-                  TextSpan(
-                    recognizer: TapGestureRecognizer()
-                      ..onTap = () {
-                        _emailController.clear();
-                        _nameController.clear();
-                        _phoneNoController.clear();
-                        setState(() {
-                          wantToLogin = true;
-                          _termsAccepted = false;
-                        });
-
-                        _animationController.reset();
-                        _animationController.forward();
-                      },
-                    text: AppLocalizations.of(context)!.login,
-                    style: const TextStyle(
-                      color: myPrimaryColor,
-                    ),
-                  )
-                ])),
-          ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: SizedBox(
+        height: 40,
+        child: Center(
+          child: Consumer<LocalProvider>(
+            builder: (context, local, child) {
+              return Text('Version ~ ${local.appVersion ?? '1.0.0'}');
+            },
+          ),
         ),
       ),
     );

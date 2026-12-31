@@ -6,7 +6,7 @@ export interface AuthContext {
 }
 
 interface FirebaseLookupResponse {
-  users?: Array<{ localId?: string; phoneNumber?: string; displayName?: string; email?: string }>;
+  users?: Array<{ localId?: string; phoneNumber?: string; displayName?: string; email?: string; emailVerified?: boolean }>;
 }
 
 interface FirebaseIdTokenClaims {
@@ -16,6 +16,11 @@ interface FirebaseIdTokenClaims {
   exp?: unknown;
   iat?: unknown;
   auth_time?: unknown;
+}
+
+function logAuthDiagnostic(event: string, details: Record<string, string | number | boolean>): void {
+  // Never include ID tokens, API keys, email addresses, UIDs, or raw exception messages.
+  console.error("[nimo-auth-diagnostic]", JSON.stringify({ event, ...details }));
 }
 
 export class AuthServiceUnavailableError extends Error {
@@ -68,6 +73,11 @@ export async function authenticate(
   if (!match) return null;
 
   if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_WEB_API_KEY || !env.DB) {
+    logAuthDiagnostic("configuration_missing", {
+      hasFirebaseProjectId: Boolean(env.FIREBASE_PROJECT_ID),
+      hasFirebaseWebApiKey: Boolean(env.FIREBASE_WEB_API_KEY),
+      hasD1Binding: Boolean(env.DB)
+    });
     throw new AuthServiceUnavailableError();
   }
 
@@ -82,11 +92,16 @@ export async function authenticate(
       }
     );
   } catch {
+    logAuthDiagnostic("firebase_fetch_failed", { service: "identitytoolkit_accounts_lookup" });
     throw new AuthServiceUnavailableError();
   }
 
   if (!firebaseResponse.ok) {
     if (firebaseResponse.status >= 500 || firebaseResponse.status === 429) {
+      logAuthDiagnostic("firebase_http_unavailable", {
+        httpStatus: firebaseResponse.status,
+        service: "identitytoolkit_accounts_lookup"
+      });
       throw new AuthServiceUnavailableError();
     }
     return null;
@@ -96,6 +111,10 @@ export async function authenticate(
   try {
     payload = await firebaseResponse.json() as FirebaseLookupResponse;
   } catch {
+    logAuthDiagnostic("firebase_response_parse_failed", {
+      httpStatus: firebaseResponse.status,
+      service: "identitytoolkit_accounts_lookup"
+    });
     throw new AuthServiceUnavailableError();
   }
 
@@ -111,6 +130,7 @@ export async function authenticate(
 
   const firebaseUser = payload.users[0];
   let roleRows: { results?: Array<{ role: string }> };
+  let databaseStage = "upsert_user";
   try {
     await env.DB
       .prepare(
@@ -130,6 +150,57 @@ export async function authenticate(
       )
       .run();
 
+    // A Manager/Operator role is granted only after Firebase verifies the exact
+    // Gmail address previously entered by Admin in the invitation table.
+    if (firebaseUser.emailVerified === true && typeof firebaseUser.email === "string") {
+      databaseStage = "claim_manager_invitation";
+      const invitedEmail = firebaseUser.email.trim().toLowerCase();
+      await env.DB.prepare(
+        `UPDATE manager_operator_invites
+         SET claimed_uid = ?, claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE lower(email) = ? AND claimed_uid IS NULL AND is_active = 1`
+      ).bind(uid, invitedEmail).run();
+
+      databaseStage = "read_manager_invitation";
+      const invitation = await env.DB.prepare(
+        `SELECT name, phone_e164, invited_by, claimed_uid
+         FROM manager_operator_invites
+         WHERE lower(email) = ? AND is_active = 1`
+      ).bind(invitedEmail).first<{
+        name: string; phone_e164: string; invited_by: string; claimed_uid: string | null;
+      }>();
+
+      if (invitation?.claimed_uid === uid) {
+        databaseStage = "update_invited_user";
+        await env.DB.prepare(
+          `UPDATE users SET name = ?, phone_e164 = ?, email = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           WHERE id = ?`
+        ).bind(invitation.name, invitation.phone_e164, invitedEmail, uid).run();
+        databaseStage = "assign_manager_operator_role";
+        await env.DB.prepare(
+          `INSERT INTO user_roles (user_id, role, is_active, assigned_by)
+           SELECT ?, 'manager_operator', 1, invited_by
+           FROM manager_operator_invites
+           WHERE lower(email) = ? AND claimed_uid = ? AND is_active = 1
+           ON CONFLICT(user_id, role) DO UPDATE SET is_active = 1, assigned_by = excluded.assigned_by`
+        ).bind(uid, invitedEmail, uid).run();
+        databaseStage = "write_invitation_audit_event";
+        await env.DB.prepare(
+          `INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, details_json)
+           SELECT lower(hex(randomblob(16))), invited_by, 'role.invite.claimed', 'user', ?,
+                  json_object('role', 'manager_operator', 'email', ?)
+           FROM manager_operator_invites
+           WHERE lower(email) = ? AND claimed_uid = ? AND is_active = 1
+             AND NOT EXISTS (
+               SELECT 1 FROM audit_events
+               WHERE action = 'role.invite.claimed' AND entity_type = 'user'
+                 AND entity_id = ? AND details_json = json_object('role', 'manager_operator', 'email', ?)
+             )`
+        ).bind(uid, invitedEmail, invitedEmail, uid, uid, invitedEmail).run();
+      }
+    }
+
+    databaseStage = "read_user_roles";
     roleRows = await env.DB
       .prepare(
         `SELECT user_roles.role AS role
@@ -142,6 +213,7 @@ export async function authenticate(
       .bind(uid)
       .all<{ role: string }>();
   } catch {
+    logAuthDiagnostic("d1_operation_failed", { databaseStage });
     throw new AuthServiceUnavailableError();
   }
 

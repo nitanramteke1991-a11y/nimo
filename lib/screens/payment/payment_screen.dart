@@ -14,8 +14,17 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 
 // Razorpay Constants
 class RazorpayConstants {
-  static const String keyId =
-      "rzp_live_7v8F9i7HPuzZmw";
+  static const String keyId = "rzp_live_7v8F9i7HPuzZmw";
+}
+
+class RazorpayPayment extends StatefulWidget {
+  const RazorpayPayment({
+    super.key,
+    required this.amount,
+    this.application,
+    this.referAmount,
+    this.addPaymentToWallet = false,
+  });
 
   final int amount;
   final ApplicationModal? application;
@@ -182,6 +191,13 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
   }
 
   pay() async {
+    if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
+      setState(() {
+        isProcessing = false;
+        errorMessage = 'Payments are disabled in Staging builds.';
+      });
+      return;
+    }
     try {
       String firebaseOrderId = await createFirebaseOrderId();
 

@@ -1,0 +1,71 @@
+{
+  "project_info": {
+    "project_number": "1098603431564",
+    "project_id": "nimo-staging",
+    "storage_bucket": "nimo-staging.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1098603431564:android:b7fff890e95908fc235da9",
+        "android_client_info": {
+          "package_name": "com.nimo.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1098603431564-11ub1pjjrqf3eassjapuvq8c2km428re.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.admin",
+            "certificate_hash": "948d48d276dd218444ff9e08df494f5a56c88411"
+          }
+        },
+        {
+          "client_id": "1098603431564-1tkom8ho56qdspsp1qtf2j3703iu4srf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.admin",
+            "certificate_hash": "dfc0039a67efee381a80db4532fe5ca7e5d9149a"
+          }
+        },
+        {
+          "client_id": "1098603431564-8j2h0bogl781asl0hnjr83mireu3pfma.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.admin",
+            "certificate_hash": "764bd518525c37e384a426137fc4942da481144e"
+          }
+        },
+        {
+          "client_id": "1098603431564-i7rafpif5csv9vk9si3ka04ar424jk8f.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.admin",
+            "certificate_hash": "492f1858a86b007849e436c82f6ad81bea89d073"
+          }
+        },
+        {
+          "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrR92Fo9nDelzTHQbUWLQfFvq7egyJBVg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
