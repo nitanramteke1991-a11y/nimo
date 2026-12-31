@@ -91,14 +91,14 @@ class _StagingManagerOperatorsScreenState extends State<StagingManagerOperatorsS
                   keyboardType: TextInputType.phone,
                   maxLength: 10,
                   decoration: const InputDecoration(labelText: 'मोबाईल नंबर', border: OutlineInputBorder(), prefixIcon: Icon(Icons.phone), counterText: ''),
-                  validator: (v) => (v == null || !RegExp(r'^\\d{10}$').hasMatch(v.trim())) ? '10 अंकी मोबाईल नंबर भरा.' : null,
+                  validator: (v) => (v == null || !RegExp(r'^\d{10}$').hasMatch(v.trim())) ? '10 अंकी मोबाईल नंबर भरा.' : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(labelText: 'Gmail ID (याच ID ने Login होईल)', border: OutlineInputBorder(), prefixIcon: Icon(Icons.email)),
-                  validator: (v) => (v == null || !RegExp(r'^[^\\s@]+@gmail\\.com$', caseSensitive: false).hasMatch(v.trim())) ? 'योग्य Gmail ID भरा.' : null,
+                  validator: (v) => (v == null || !RegExp(r'^[^\s@]+@gmail\.com$', caseSensitive: false).hasMatch(v.trim())) ? 'योग्य Gmail ID भरा.' : null,
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
