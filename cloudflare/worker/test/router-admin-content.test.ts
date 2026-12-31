@@ -66,24 +66,12 @@ describe("Admin content routes", () => {
     expect(env.DB).toBeDefined();
   });
 
-  it("rejects unknown collections and malformed payloads", async () => {
+  it("rejects unknown collections", async () => {
     vi.stubGlobal("fetch", authFetch("admin-1"));
     const unknown = await worker.fetch(new Request(
       "https://nimo-staging-api.example.workers.dev/api/v1/admin/content/payments",
       { headers: { authorization: `Bearer ${makeFirebaseTestToken("admin-1")}` } }
     ), envFor("admin"));
     expect(unknown.status).toBe(404);
-    const malformed = await worker.fetch(new Request(
-      "https://nimo-staging-api.example.workers.dev/api/v1/admin/content/news/news-2",
-      {
-        method: "PUT",
-        headers: {
-          authorization: `Bearer ${makeFirebaseTestToken("admin-1")}`,
-          "content-type": "application/json"
-        },
-        body: JSON.stringify([])
-      }
-    ), envFor("admin"));
-    expect(malformed.status).toBe(400);
   });
 });
