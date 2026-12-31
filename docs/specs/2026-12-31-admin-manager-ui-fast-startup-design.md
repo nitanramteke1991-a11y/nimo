@@ -1,9 +1,9 @@
-# NiMo Admin आणि Manager/Operator — Professional UI व Fast Startup Design
+# NiMo Customer, Admin आणि Manager/Operator — Unified Premium UI व Fast Startup Design
 
 **स्थिती:** मालकाच्या पुनरावलोकनासाठी प्रस्तावित डिझाइन  
 **दिनांक:** 2026-12-31  
 **शाखा:** `feat/nimo-staging-admin-manager-apps`  
-**व्याप्ती:** Admin आणि Manager/Operator Flutter Staging अॅप्स. डिझाइन/specification בלבד; या कमिटमध्ये अॅप कोड, API, Cloudflare, Firebase किंवा Production बदल नाहीत.
+**व्याप्ती:** Customer, Admin आणि Manager/Operator — तिन्ही NiMo Flutter अॅप्सचे Staging UI/UX. तिन्ही अॅप्समध्ये एकसारखी NiMo ब्रँड ओळख; प्रत्येक भूमिकेसाठी स्वतंत्र मेनू, स्क्रीन आणि परवानग्या. डिझाइन/specification בלבד; या कमिटमध्ये अॅप कोड, API, Cloudflare, Firebase किंवा Production बदल नाहीत.
 
 ## 1. उद्दिष्ट
 
@@ -195,4 +195,42 @@ The user requests a polished experience comparable in quality and visual organiz
 - On small screens, keep tap targets comfortable and avoid horizontal overflow.
 
 ### Scope clarification
-The current specification explicitly covers Admin and Manager/Operator. Customer app visual redesign is not automatically included; confirm separately before extending implementation to Customer screens. The user can approve a later Customer scope without changing the role/security rules in this spec.
+The approved scope includes all three apps: Customer, Admin and Manager/Operator. All three share one NiMo design system and brand identity, but each app has its own role-specific navigation, screens, data and permissions. Customer navigation should prioritize service discovery, applications, document upload/status, notifications and profile, reconciled with existing routes. Admin navigation should prioritize operations, applications, account/service management and supported reports. Manager/Operator navigation should prioritize assigned work, documents, status updates and notifications. Never expose Admin-only controls in Customer or Manager/Operator apps. Enforce permissions on the backend as well as in the UI.
+
+
+## 12. Approved three-app scope and shared NiMo design system
+
+The owner confirmed that the same NiMo brand identity should be used across Customer, Admin and Manager/Operator apps, while each app retains a distinct menu and work experience.
+
+### Shared design system
+- One NiMo logo/wordmark treatment, pink-and-white palette, typography scale, icon family, spacing, card shapes, button styles, status chips and banner treatment across all three apps.
+- A consistent branded header/splash/loading language, adapted to each app's purpose and available screen space.
+- Reusable Flutter theme and UI components where practical; do not force identical page layouts when the workflows differ.
+- Consistent accessibility, Marathi-first labels, readable contrast, touch target sizing and small-screen responsiveness.
+- Original NiMo assets only; Flipkart is a quality/reference for polished banner and menu organization, not a source to copy branding, artwork or exact layouts.
+
+### Customer app — customer journey
+- Home with a full-width, responsive hero/banner area, service/category icon rail, prominent service search and curated service cards.
+- Main navigation should make Home, Services/Categories, My Applications, Notifications and Profile easy to reach; reconcile exact destinations with existing routes before implementation.
+- Service detail and application entry points must lead to real supported flows.
+- Show document upload, application progress/status and customer actions only where the current backend supports them.
+- Banners and service content must be API-managed or use clearly branded local fallback content; no fabricated services, prices, eligibility or status counts.
+
+### Admin app — operations journey
+- Main navigation: Home, Applications, Accounts and More.
+- More menu: Services, Categories, Manager/Operator accounts, customer/user information, banners/news, reports/payments, notifications, settings and logout, with unavailable backend features clearly hidden or marked unavailable rather than simulated.
+- Admin dashboard emphasizes operational summary, new/pending applications, account/service quick actions and recent activity.
+
+### Manager/Operator app — assigned-work journey
+- Main navigation: Home, My Applications, Notifications and More.
+- More menu: assigned applications, permitted document access/download, submitted/completed work, profile, help and logout.
+- Dashboard emphasizes assigned tasks, priority/next actions, application status and safe document handling.
+- Manager/Operator remains one combined role; no Admin account or service-management controls.
+
+### Data, security and performance constraints
+- All counts, banners, services, prices, eligibility, statuses and reports must be grounded in existing API responses. Do not hardcode live-looking operational data.
+- Keep existing Google Sign-In, server-side role verification, authorization checks, application APIs and private document access rules intact.
+- Customer, Admin and Manager/Operator must not gain access to one another's restricted data or actions.
+- Load hero/banner images progressively with correct aspect ratio and local fallback; do not delay first frame or role verification.
+- Preserve the fast-startup strategy: render the branded shell quickly, defer non-essential network work, and load dashboard content asynchronously.
+- Before coding, map each app's current routes and APIs to the proposed navigation; document unsupported destinations rather than inventing API contracts.
