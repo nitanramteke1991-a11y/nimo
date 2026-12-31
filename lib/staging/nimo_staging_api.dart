@@ -205,6 +205,41 @@ class NimoStagingApi {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Uint8List> downloadCatalogMedia(
+    String kind,
+    String recordId,
+    String storageKey,
+  ) async {
+    if (!['services', 'categories'].contains(kind)) {
+      throw const NimoApiException('अवैध व्यवस्थापन प्रकार.');
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw const NimoApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw const NimoApiException('लॉगिन टोकन उपलब्ध नाही.', statusCode: 401);
+    final uri = _uri('/admin/$kind/${Uri.encodeComponent(recordId)}/media')
+        .replace(queryParameters: {'key': storageKey});
+    late http.Response response;
+    try {
+      response = await _client.get(uri, headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/octet-stream',
+      });
+    } catch (_) {
+      throw const NimoApiException('फाईल डाउनलोड करताना सर्व्हरशी संपर्क झाला नाही.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'फाईल डाउनलोड करता आली नाही.';
+      try {
+        final payload = jsonDecode(response.body);
+        final error = payload is Map ? payload['error'] : null;
+        if (error is Map && error['message'] is String) message = error['message'] as String;
+      } catch (_) {}
+      throw NimoApiException(message, statusCode: response.statusCode);
+    }
+    return response.bodyBytes;
+  }
+
   Future<List<Map<String, dynamic>>> getApplications() async {
     final payload = await _request('GET', '/applications');
     final data = payload['data'];
