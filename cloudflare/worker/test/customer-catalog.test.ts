@@ -33,7 +33,7 @@ describe("Customer catalog API", () => {
         id: "svc-pan",
         name: "PAN Card",
         active: 1,
-        payload_json: JSON.stringify({ details: "PAN service", price: 100 })
+        payload_json: JSON.stringify({ details: "PAN service", price: 100, privateMedia: [{ storageKey: "catalog/services/svc-pan/private.png" }] })
       }]
     });
 
