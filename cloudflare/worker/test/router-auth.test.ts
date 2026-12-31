@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { makeFirebaseTestToken } from "./firebase-token";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,7 +29,7 @@ describe("authenticated identity route", () => {
 
     const response = await worker.fetch(
       new Request("https://nimo-staging-api.example.workers.dev/me", {
-        headers: { authorization: "Bearer valid-token" }
+        headers: { authorization: `Bearer ${makeFirebaseTestToken("admin-uid")}` }
       }),
       {
         DB: { prepare } as never,
