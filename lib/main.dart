@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as d;
 import 'dart:math';
 import 'package:firebase_core/firebase_core.dart';
@@ -27,61 +28,54 @@ String generateReferralCode() {
 
 String? token;
 
-// Define a global key for navigation from notifications
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
-// Then in your main() function, make sure to register the handler properly:
+Future<void> _initializeNotifications() async {
+  try {
+    await ReminderNotification.init();
+
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      d.log('Foreground message received');
+      ReminderNotification.createNotification(
+        title: message.data['title'] ?? 'New Notification',
+        body: message.data['body'] ?? '',
+        imageUrl: message.data['image'],
+      );
+    });
+
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      d.log('App opened from background via notification');
+    });
+
+    await FirebaseMessaging.instance.subscribeToTopic('all');
+    token = await FirebaseMessaging.instance.getToken();
+    // FCM registration tokens are credentials: never log them or use them as topic names.
+  } catch (error, stackTrace) {
+    // Notifications are optional at startup; an FCM outage must not block the app.
+    d.log('Notification initialization failed', error: error, stackTrace: stackTrace);
+  }
+}
 
 void main() async {
-  WidgetsFlutterBinding
-      .ensureInitialized(); // Fix this line, it should be ensureInitialized()
+  WidgetsFlutterBinding.ensureInitialized();
 
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
 
-  // Initialize notifications first
-  await ReminderNotification.init();
-
-  // Then initialize Firebase
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Register background handler
   FirebaseMessaging.onBackgroundMessage(backgroundHandler);
 
-  // Set up subscription and listeners
-  await FirebaseMessaging.instance.subscribeToTopic('all');
-  token = await FirebaseMessaging.instance.getToken();
-  d.log("FCM Token: $token");
-
-  if (token != null) {
-    await FirebaseMessaging.instance.subscribeToTopic(
-      RegExp(r'^[a-zA-Z0-9-_.~%]{1,900}$').hasMatch("$token")
-          ? token!
-          : "default",
-    );
-  }
-
-  // Set up foreground message handling
-  FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-    d.log("Foreground message received: ${message.data}");
-    ReminderNotification.createNotification(
-      title: message.data["title"] ?? "New Notification",
-      body: message.data["body"] ?? "",
-      imageUrl: message.data["image"],
-    );
-  });
-
-  // Handle app opened from background via notification
-  FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-    d.log('App opened from background via notification: ${message.data}');
-    // Handle navigation or other actions here
-  });
-
   runApp(const MyApp());
+
+  // Defer nonessential notification setup until the first frame is rendered.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_initializeNotifications());
+  });
 }
 
 class MyApp extends StatelessWidget {
@@ -103,8 +97,7 @@ class MyApp extends StatelessWidget {
         builder: (context) {
           final locale = Provider.of<LocalProvider>(context).locale;
           return MaterialApp(
-            navigatorKey:
-                navigatorKey, // Add navigator key for notification navigation
+            navigatorKey: navigatorKey,
             debugShowCheckedModeBanner: false,
             title: 'NIMO',
             locale: locale,

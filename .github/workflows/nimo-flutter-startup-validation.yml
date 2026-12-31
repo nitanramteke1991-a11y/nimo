@@ -1,0 +1,82 @@
+name: NiMo Flutter Startup Validation
+
+on:
+  push:
+    branches:
+      - feat/nimo-fast-startup-notifications
+  pull_request:
+    branches:
+      - feat/nimo-staging-foundation
+    paths:
+      - "lib/**"
+      - "android/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/nimo-flutter-startup-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.6"
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate localizations
+        run: flutter gen-l10n
+
+      - name: Analyze startup files
+        run: flutter analyze lib/main.dart lib/screens/splashscreen/splash_screen.dart
+
+      - name: Build Admin staging APK
+        run: |
+          flutter build apk --debug --flavor admin --build-name=1.0.31 --build-number=31 \
+            --dart-define=NIMO_EXPECTED_ROLE=admin \
+            --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:b7fff890e95908fc235da9 \
+            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
+
+      - name: Build Manager staging APK
+        run: |
+          flutter build apk --debug --flavor manager --build-name=1.0.31 --build-number=31 \
+            --dart-define=NIMO_EXPECTED_ROLE=manager_operator \
+            --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:5d4cc3b5fcfbdb11235da9 \
+            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
+
+      - name: Upload Admin staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiMo-Admin-Startup-Staging-Debug-APK
+          path: build/app/outputs/flutter-apk/app-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Manager staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiMo-Manager-Startup-Staging-Debug-APK
+          path: build/app/outputs/flutter-apk/app-manager-debug.apk
+          if-no-files-found: error
+          retention-days: 14
