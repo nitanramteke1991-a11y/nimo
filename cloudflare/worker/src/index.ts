@@ -5,6 +5,11 @@ import { transitionApplicationStatus } from "./status";
 import { createApplicationDocument, getApplicationDocument, listApplicationDocuments, DocumentAccessError } from "./documents";
 import { cleanupExpiredApplicationDocuments } from "./retention";
 import { listNotifications, markNotificationRead, NotificationAccessError } from "./notifications";
+import { listManagerOperators, ManagerDirectoryAccessError } from "./manager_operators";
+import { createManagerOperatorInvite, listManagerOperatorInvites, ManagerOperatorInviteError } from "./manager_invites";
+import { listCatalog, saveCatalogRecord, CatalogAccessError } from "./admin_catalog";
+import { uploadCatalogMedia, downloadCatalogMedia, CatalogMediaError } from "./catalog_media";
+import { listAdminContent, getAdminContent, saveAdminContent, AdminContentError } from "./admin_content";
 
 export interface Env {
   DB?: D1Database;
@@ -103,6 +108,196 @@ const worker = {
       return jsonResponse({
         data: { uid: auth.identity!.uid, roles: auth.identity!.roles }
       });
+    }
+
+    const adminContentMatch = /^\/admin\/content\/([a-zA-Z0-9_-]+)(?:\/([^/]+))?$/.exec(pathname);
+    if (adminContentMatch) {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      let recordId: string | undefined;
+      try { recordId = adminContentMatch[2] ? decodeURIComponent(adminContentMatch[2]) : undefined; }
+      catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid content record ID" } }, 400); }
+      try {
+        const collection = adminContentMatch[1];
+        if (request.method === "GET" && !recordId) {
+          const data = await listAdminContent(env.DB, auth.identity!, collection);
+          return jsonResponse({ data });
+        }
+        if (request.method === "GET" && recordId) {
+          const data = await getAdminContent(env.DB, auth.identity!, collection, recordId);
+          return data ? jsonResponse({ data }) : jsonResponse({ error: { code: "NOT_FOUND", message: "Content record not found" } }, 404);
+        }
+        if (request.method === "PUT" && recordId) {
+          const body = await readJsonBody(request);
+          if (!body) return jsonResponse({ error: { code: "BAD_REQUEST", message: "A JSON object is required" } }, 400);
+          if (!body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "A content payload object is required" } }, 400);
+          }
+          const data = await saveAdminContent(env.DB, auth.identity!, collection, recordId, body);
+          return jsonResponse({ data });
+        }
+        return jsonResponse({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed for content route" } }, 405);
+      } catch (error) {
+        if (error instanceof AdminContentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "CONTENT_SERVICE_ERROR", message: "Content request could not be completed" } }, 503);
+      }
+    }
+
+    const catalogMediaMatch = /^\/admin\/(services|categories)\/([^/]+)\/media$/.exec(pathname);
+    if (catalogMediaMatch && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB || !env.DOCUMENTS) return jsonResponse({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: "Media service temporarily unavailable" } }, 503);
+      let recordId: string;
+      try { recordId = decodeURIComponent(catalogMediaMatch[2]); } catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid catalog record ID" } }, 400); }
+      const storageKey = url.searchParams.get("key") ?? "";
+      try {
+        const result = await downloadCatalogMedia(env.DB, env.DOCUMENTS, auth.identity!, catalogMediaMatch[1] as "services" | "categories", recordId, storageKey);
+        return new Response(result.object.body, {
+          status: 200,
+          headers: {
+            "content-type": result.contentType,
+            "content-disposition": `attachment; filename="${result.fileName}"`,
+            "cache-control": "private, no-store",
+            "x-content-type-options": "nosniff"
+          }
+        });
+      } catch (error) {
+        if (error instanceof CatalogMediaError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "MEDIA_DOWNLOAD_FAILED", message: "Media could not be retrieved" } }, 503);
+      }
+    }
+    if (catalogMediaMatch && request.method === "PUT") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB || !env.DOCUMENTS) {
+        return jsonResponse({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: "Media service temporarily unavailable" } }, 503);
+      }
+      let recordId: string;
+      try { recordId = decodeURIComponent(catalogMediaMatch[2]); }
+      catch {
+        return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid catalog record ID" } }, 400);
+      }
+      const declaredSize = Number(request.headers.get("content-length") ?? "0");
+      if (!Number.isSafeInteger(declaredSize) || declaredSize < 1 || declaredSize > 10 * 1024 * 1024) {
+        return jsonResponse({ error: { code: "FILE_SIZE_INVALID", message: "File must be between 1 byte and 10 MB" } }, 413);
+      }
+      try {
+        const bytes = await request.arrayBuffer();
+        if (bytes.byteLength !== declaredSize) {
+          return jsonResponse({ error: { code: "FILE_SIZE_MISMATCH", message: "Uploaded file size does not match Content-Length" } }, 400);
+        }
+        const kind = catalogMediaMatch[1] as "services" | "categories";
+        const data = await uploadCatalogMedia(
+          env.DB, env.DOCUMENTS, auth.identity!, kind, recordId,
+          request.headers.get("content-type") ?? "", bytes
+        );
+        return jsonResponse({ data }, 201);
+      } catch (error) {
+        if (error instanceof CatalogMediaError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse({ error: { code: "MEDIA_UPLOAD_FAILED", message: "Media could not be stored" } }, 503);
+      }
+    }
+
+    const catalogMatch = /^\/admin\/(services|categories)(?:\/([^/]+))?$/.exec(pathname);
+    if (catalogMatch) {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) {
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
+      const kind = catalogMatch[1] as "services" | "categories";
+      try {
+        if (request.method === "GET" && !catalogMatch[2]) {
+          const data = await listCatalog(env.DB, auth.identity!, kind);
+          return jsonResponse({ data });
+        }
+        if (request.method === "PUT" && catalogMatch[2]) {
+          let recordId: string;
+          try { recordId = decodeURIComponent(catalogMatch[2]); }
+          catch {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid catalog record ID" } }, 400);
+          }
+          const body = await readJsonBody(request);
+          if (!body) {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "A JSON object is required" } }, 400);
+          }
+          const data = await saveCatalogRecord(env.DB, auth.identity!, kind, recordId, body);
+          return jsonResponse({ data });
+        }
+        return jsonResponse(
+          { error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed for catalog route" } },
+          405
+        );
+      } catch (error) {
+        if (error instanceof CatalogAccessError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse(
+          { error: { code: "CATALOG_SERVICE_ERROR", message: "Catalog request could not be completed" } },
+          503
+        );
+      }
+    }
+
+    if (pathname === "/admin/manager-operators") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try {
+        if (request.method === "GET") {
+          const data = await listManagerOperatorInvites(env.DB, auth.identity!);
+          return jsonResponse({ data });
+        }
+        if (request.method === "POST") {
+          const body = await readJsonBody(request);
+          if (!body || typeof body.name !== "string" || typeof body.phone !== "string" || typeof body.email !== "string") {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "नाव, मोबाईल नंबर आणि Gmail ID आवश्यक आहेत." } }, 400);
+          }
+          const data = await createManagerOperatorInvite(env.DB, auth.identity!, {
+            name: body.name, phone: body.phone, email: body.email
+          });
+          return jsonResponse({ data }, 201);
+        }
+        return jsonResponse({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed" } }, 405);
+      } catch (error) {
+        if (error instanceof ManagerOperatorInviteError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse({ error: { code: "MANAGER_DIRECTORY_ERROR", message: "Manager/Operator माहिती सेव्ह करता आली नाही." } }, 503);
+      }
+    }
+
+    if (request.method === "GET" && pathname === "/manager-operators") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) {
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
+      try {
+        const data = await listManagerOperators(env.DB, auth.identity!);
+        return jsonResponse({ data });
+      } catch (error) {
+        if (error instanceof ManagerDirectoryAccessError) {
+          return jsonResponse(
+            { error: { code: error.code, message: "Manager/Operator directory access denied" } },
+            error.status
+          );
+        }
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
     }
 
     if (request.method === "GET" && pathname === "/applications") {

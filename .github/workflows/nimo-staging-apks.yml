@@ -1,0 +1,94 @@
+name: NiMo Staging Admin and Manager APKs
+# Pushes to the staging feature branch automatically run this workflow.
+# Build trigger refresh: dependency compatibility fix for Dart 3.5.
+
+on:
+  push:
+    branches:
+      - feat/nimo-staging-admin-manager-apps
+  pull_request:
+    branches:
+      - feature/cloudflare-data-migration
+    paths:
+      - "lib/**"
+      - "android/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/nimo-staging-apks.yml"
+  workflow_dispatch:
+    inputs:
+      confirm_build:
+        description: Type BUILD-STAGING-APKS to build staging-only debug APKs
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-staging-apks:
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm_build == 'BUILD-STAGING-APKS')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.6"
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate app localizations
+        run: flutter gen-l10n
+
+      - name: Build Admin staging debug APK
+        run: |
+          flutter build apk --debug --flavor admin --build-name=1.0.30 --build-number=30 \
+            --dart-define=NIMO_EXPECTED_ROLE=admin \
+            --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:b7fff890e95908fc235da9 \
+            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
+
+      - name: Build Manager staging debug APK
+        run: |
+          flutter build apk --debug --flavor manager --build-name=1.0.30 --build-number=30 \
+            --dart-define=NIMO_EXPECTED_ROLE=manager_operator \
+            --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:5d4cc3b5fcfbdb11235da9 \
+            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
+
+      - name: Report staging debug signing fingerprints
+        run: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew :app:signingReport
+
+      - name: Upload Admin staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiMo-Admin-Staging-Debug-APK
+          path: build/app/outputs/flutter-apk/app-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Manager staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiMo-Manager-Staging-Debug-APK
+          path: build/app/outputs/flutter-apk/app-manager-debug.apk
+          if-no-files-found: error
+          retention-days: 14

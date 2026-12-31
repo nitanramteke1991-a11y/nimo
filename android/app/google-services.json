@@ -1,139 +1,142 @@
 {
   "project_info": {
-    "project_number": "323206338285",
-    "project_id": "bwi-nimo",
-    "storage_bucket": "bwi-nimo.appspot.com"
+    "project_number": "1098603431564",
+    "project_id": "nimo-staging",
+    "storage_bucket": "nimo-staging.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:323206338285:android:7b4d1644ae4cac06301ee4",
-        "android_client_info": {
-          "package_name": "com.example.learnedwidget"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyCyHDlzJH8VdN2ybiMtSS9RZucXfeDqYj4"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:323206338285:android:92dff7170e9abd57301ee4",
+        "mobilesdk_app_id": "1:1098603431564:android:b7fff890e95908fc235da9",
         "android_client_info": {
           "package_name": "com.nimo.admin"
         }
       },
       "oauth_client": [
         {
-          "client_id": "323206338285-v45khrpg196bdpgvi9npjo38hslm3i7g.apps.googleusercontent.com",
+          "client_id": "1098603431564-1tkom8ho56qdspsp1qtf2j3703iu4srf.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.nimo.admin",
-            "certificate_hash": "0dc7f7fb4a9b06e6afacd62eba62af9a2c454503"
+            "certificate_hash": "dfc0039a67efee381a80db4532fe5ca7e5d9149a"
           }
+        },
+        {
+          "client_id": "1098603431564-8j2h0bogl781asl0hnjr83mireu3pfma.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.admin",
+            "certificate_hash": "764bd518525c37e384a426137fc4942da481144e"
+          }
+        },
+        {
+          "client_id": "1098603431564-i7rafpif5csv9vk9si3ka04ar424jk8f.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.admin",
+            "certificate_hash": "492f1858a86b007849e436c82f6ad81bea89d073"
+          }
+        },
+        {
+          "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+          "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyCyHDlzJH8VdN2ybiMtSS9RZucXfeDqYj4"
+          "current_key": "AIzaSyDrR92Fo9nDelzTHQbUWLQfFvq7egyJBVg"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:323206338285:android:101f7eec4cbad97d301ee4",
+        "mobilesdk_app_id": "1:1098603431564:android:6312699222504c0f235da9",
         "android_client_info": {
-          "package_name": "com.nimo.app"
+          "package_name": "com.nimo.customer.staging"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyCyHDlzJH8VdN2ybiMtSS9RZucXfeDqYj4"
+          "current_key": "AIzaSyDrR92Fo9nDelzTHQbUWLQfFvq7egyJBVg"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:323206338285:android:4f044f0326384e4b301ee4",
+        "mobilesdk_app_id": "1:1098603431564:android:5d4cc3b5fcfbdb11235da9",
         "android_client_info": {
           "package_name": "com.nimo.manager"
         }
       },
       "oauth_client": [
         {
-          "client_id": "323206338285-j36bje679qa0b8iq04km138elav25236.apps.googleusercontent.com",
+          "client_id": "1098603431564-3h2jjr3v1374gfq1r5hma7d1bgsehbk4.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.nimo.manager",
-            "certificate_hash": "0dc7f7fb4a9b06e6afacd62eba62af9a2c454503"
+            "certificate_hash": "764bd518525c37e384a426137fc4942da481144e"
           }
+        },
+        {
+          "client_id": "1098603431564-jm4hel1us58uoslvf5keeq2k5mkicab3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.manager",
+            "certificate_hash": "492f1858a86b007849e436c82f6ad81bea89d073"
+          }
+        },
+        {
+          "client_id": "1098603431564-t8sffrjhdas1p2rb84uad5fg4l9dubb5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.manager",
+            "certificate_hash": "dfc0039a67efee381a80db4532fe5ca7e5d9149a"
+          }
+        },
+        {
+          "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+          "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyCyHDlzJH8VdN2ybiMtSS9RZucXfeDqYj4"
+          "current_key": "AIzaSyDrR92Fo9nDelzTHQbUWLQfFvq7egyJBVg"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:323206338285:android:20862645125989c5301ee4",
-        "android_client_info": {
-          "package_name": "com.nimoapp.app"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyCyHDlzJH8VdN2ybiMtSS9RZucXfeDqYj4"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:323206338285:android:d4a89f80ae95b423301ee4",
-        "android_client_info": {
-          "package_name": "com.nimoapp.nimoapp"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyCyHDlzJH8VdN2ybiMtSS9RZucXfeDqYj4"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
