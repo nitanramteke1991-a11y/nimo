@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_staging_role_bootstrap:
-        description: "Type STAGING-ROLE-BOOTSTRAP to seed only the three approved staging roles"
+        description: "Type STAGING-ADMIN-ROLE-BOOTSTRAP to seed only the verified Admin account"
         required: true
         type: string
   pull_request:
@@ -18,11 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Test staging role bootstrap SQL guards and idempotency
+      - name: Test staging Admin bootstrap SQL identity guards and idempotency
         run: python3 cloudflare/d1/tests/test_staging_role_bootstrap.py
 
   apply-staging-roles:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_staging_role_bootstrap == 'STAGING-ROLE-BOOTSTRAP' && github.ref == 'refs/heads/feat/staging-role-bootstrap' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_staging_role_bootstrap == 'STAGING-ADMIN-ROLE-BOOTSTRAP' && github.ref == 'refs/heads/feat/nimo-google-signin-staging' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: feat/staging-role-bootstrap
+          ref: feat/nimo-google-signin-staging
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -39,7 +39,7 @@ jobs:
       - run: npm run typecheck
       - name: Test staging role bootstrap SQL
         run: python3 ../d1/tests/test_staging_role_bootstrap.py
-      - name: Apply approved roles to staging D1 only
+      - name: Apply the verified Admin role to staging D1 only
         run: npx wrangler d1 execute nimo-staging-db --remote --file=../d1/0002_staging_role_bootstrap.sql
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
