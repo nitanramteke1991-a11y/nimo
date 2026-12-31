@@ -33,6 +33,15 @@ class _StagingDashboardState extends State<StagingDashboard> {
     setState(() => _applications = widget.api.getApplications());
   }
 
+  Future<void> _openCatalog(String kind) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => StagingCatalogScreen(api: widget.api, kind: kind),
+      ),
+    );
+    if (mounted) _refresh();
+  }
+
   Future<void> _logout() async {
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
@@ -51,6 +60,18 @@ class _StagingDashboardState extends State<StagingDashboard> {
         foregroundColor: Colors.white,
         title: Text(_isAdmin ? 'NiMo Admin' : 'NiMo Manager/Operator'),
         actions: [
+          if (_isAdmin) ...[
+            IconButton(
+              onPressed: () => _openCatalog('services'),
+              icon: const Icon(Icons.miscellaneous_services),
+              tooltip: 'सेवा व्यवस्थापन',
+            ),
+            IconButton(
+              onPressed: () => _openCatalog('categories'),
+              icon: const Icon(Icons.category),
+              tooltip: 'Category व्यवस्थापन',
+            ),
+          ],
           IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
           IconButton(onPressed: _logout, icon: const Icon(Icons.logout), tooltip: 'Logout'),
         ],
@@ -134,6 +155,232 @@ class _StagingDashboardState extends State<StagingDashboard> {
           ),
         ),
       );
+}
+
+class StagingCatalogScreen extends StatefulWidget {
+  const StagingCatalogScreen({required this.api, required this.kind, super.key});
+
+  final NimoStagingApi api;
+  final String kind;
+
+  @override
+  State<StagingCatalogScreen> createState() => _StagingCatalogScreenState();
+}
+
+class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
+  late Future<List<Map<String, dynamic>>> _items;
+  bool _saving = false;
+
+  bool get _services => widget.kind == 'services';
+  String get _title => _services ? 'सेवा व्यवस्थापन' : 'Category व्यवस्थापन';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    setStateIfMounted(() => _items = widget.api.getCatalog(widget.kind));
+  }
+
+  void setStateIfMounted(VoidCallback callback) {
+    if (mounted) setState(callback);
+  }
+
+  Future<void> _edit(Map<String, dynamic>? existing) async {
+    final original = Map<String, dynamic>.from(existing ?? {});
+    final rawPayload = original['payload'];
+    final payload = rawPayload is Map
+        ? Map<String, dynamic>.from(rawPayload)
+        : <String, dynamic>{};
+    final nameController = TextEditingController(text: original['name']?.toString() ?? '');
+    final priceController = TextEditingController(text: payload['price']?.toString() ?? '');
+    final discountController = TextEditingController(text: payload['discountedPrice']?.toString() ?? '');
+    final detailsController = TextEditingController(text: payload['details']?.toString() ?? '');
+    final benefitsController = TextEditingController(text: payload['benefits']?.toString() ?? '');
+    final eligibilityController = TextEditingController(text: payload['eligibility']?.toString() ?? '');
+    final exclusionsController = TextEditingController(text: payload['exlusions']?.toString() ?? payload['exclusions']?.toString() ?? '');
+    final documentsController = TextEditingController(text: payload['documents']?.toString() ?? '');
+    final tagsController = TextEditingController(text: (payload['tags'] is List ? (payload['tags'] as List).join(', ') : ''));
+    final categoriesController = TextEditingController(text: (payload['categories'] is List ? (payload['categories'] as List).join(', ') : ''));
+    bool active = original['active'] != false;
+    final idController = TextEditingController(text: original['id']?.toString() ?? '');
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'नवीन ${_services ? 'सेवा' : 'Category'}' : 'माहिती संपादित करा'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (existing == null)
+                    TextField(
+                      controller: idController,
+                      decoration: const InputDecoration(
+                        labelText: 'Unique ID (English letters/numbers)',
+                        helperText: 'उदा. pan-card किंवा income-tax-return',
+                      ),
+                    ),
+                  TextField(controller: nameController, decoration: const InputDecoration(labelText: 'नाव *')),
+                  if (_services) ...[
+                    TextField(controller: priceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'मूळ किंमत (जुनी रक्कम जशी आहे तशी)')),
+                    TextField(controller: discountController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Discount किंमत')),
+                    TextField(controller: categoriesController, decoration: const InputDecoration(labelText: 'Category IDs (comma separated)')),
+                    TextField(controller: tagsController, decoration: const InputDecoration(labelText: 'Tags (comma separated)')),
+                    TextField(controller: detailsController, maxLines: 3, decoration: const InputDecoration(labelText: 'तपशील')),
+                    TextField(controller: benefitsController, maxLines: 2, decoration: const InputDecoration(labelText: 'फायदे')),
+                    TextField(controller: eligibilityController, maxLines: 2, decoration: const InputDecoration(labelText: 'पात्रता')),
+                    TextField(controller: exclusionsController, maxLines: 2, decoration: const InputDecoration(labelText: 'अपात्रता / Exclusions')),
+                    TextField(controller: documentsController, maxLines: 2, decoration: const InputDecoration(labelText: 'कागदपत्रांची माहिती')),
+                  ],
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('सक्रिय'),
+                    value: active,
+                    onChanged: (value) => setDialogState(() => active = value),
+                  ),
+                  if (_services)
+                    const Text(
+                      'Required Docs, Marathi form fields, language details, images आणि PDF metadata सध्याच्या नोंदीत जसे आहेत तसे सुरक्षित ठेवले जातील.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    )
+                  else
+                    const Text(
+                      'जुन्या Category image metadata मध्ये बदल न करता जतन केले जाईल. सुरक्षित image upload पुढील टप्प्यात जोडू.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द')),
+            ElevatedButton(
+              onPressed: () {
+                if (nameController.text.trim().isEmpty ||
+                    (existing == null && idController.text.trim().isEmpty)) return;
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('जतन करा'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved == true) {
+      final id = existing?['id']?.toString() ?? idController.text.trim();
+      final name = nameController.text.trim();
+      final updatedPayload = <String, dynamic>{
+        ...payload,
+        'id': id,
+        'name': name,
+        'active': active,
+      };
+      if (_services) {
+        num? parseAmount(String value) => num.tryParse(value.trim());
+        final price = parseAmount(priceController.text);
+        final discount = parseAmount(discountController.text);
+        if (price != null) updatedPayload['price'] = price;
+        if (discount != null) updatedPayload['discountedPrice'] = discount;
+        updatedPayload['details'] = detailsController.text;
+        updatedPayload['benefits'] = benefitsController.text;
+        updatedPayload['eligibility'] = eligibilityController.text;
+        updatedPayload['exlusions'] = exclusionsController.text;
+        updatedPayload['documents'] = documentsController.text;
+        updatedPayload['tags'] = tagsController.text.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+        updatedPayload['categories'] = categoriesController.text.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+      }
+      setState(() => _saving = true);
+      try {
+        await widget.api.saveCatalogRecord(widget.kind, id, {
+          'name': name,
+          'active': active,
+          'payload': updatedPayload,
+        });
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('माहिती जतन झाली.')));
+        _load();
+      } catch (error) {
+        if (!mounted) return;
+        final message = error is NimoApiException ? error.message : 'माहिती जतन करता आली नाही.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+    }
+
+    nameController.dispose();
+    priceController.dispose();
+    discountController.dispose();
+    detailsController.dispose();
+    benefitsController.dispose();
+    eligibilityController.dispose();
+    exclusionsController.dispose();
+    documentsController.dispose();
+    tagsController.dispose();
+    categoriesController.dispose();
+    idController.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFE91E63),
+        foregroundColor: Colors.white,
+        title: Text(_title),
+        actions: [
+          IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _saving ? null : () => _edit(null),
+        icon: const Icon(Icons.add),
+        label: Text(_services ? 'नवीन सेवा' : 'नवीन Category'),
+        backgroundColor: const Color(0xFFE91E63),
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _items,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            final error = snapshot.error;
+            return Center(child: Text(error is NimoApiException ? error.message : 'माहिती लोड झाली नाही.'));
+          }
+          final items = snapshot.data ?? [];
+          if (items.isEmpty) return Center(child: Text('$_title मध्ये अद्याप नोंदी नाहीत.'));
+          return RefreshIndicator(
+            onRefresh: () async => _load(),
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final item = items[index];
+                return Card(
+                  child: ListTile(
+                    leading: Icon(_services ? Icons.miscellaneous_services : Icons.category, color: const Color(0xFFE91E63)),
+                    title: Text(item['name']?.toString() ?? item['id']?.toString() ?? '-'),
+                    subtitle: Text('${item['id']} • ${item['active'] == true ? 'सक्रिय' : 'बंद'}'),
+                    trailing: const Icon(Icons.edit),
+                    onTap: _saving ? null : () => _edit(item),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class StagingApplicationDetail extends StatefulWidget {
