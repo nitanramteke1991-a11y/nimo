@@ -1,0 +1,147 @@
+name: NiMo Manual Staging APK Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Branch containing the NiMo staging app code
+        required: true
+        type: choice
+        options:
+          - feat/nimo-customer-api-foundation
+      confirm_build:
+        description: Type BUILD-STAGING-APKS to confirm
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-staging-apks:
+    if: inputs.confirm_build == 'BUILD-STAGING-APKS'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected staging source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.6"
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+
+      - name: Require and configure persistent staging signing key
+        shell: bash
+        env:
+          STAGING_KEYSTORE_BASE64: ${{ secrets.NIMO_STAGING_KEYSTORE_BASE64 }}
+          STAGING_STORE_PASSWORD: ${{ secrets.NIMO_STAGING_STORE_PASSWORD }}
+          STAGING_KEY_ALIAS: ${{ secrets.NIMO_STAGING_KEY_ALIAS }}
+          STAGING_KEY_PASSWORD: ${{ secrets.NIMO_STAGING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          values=( "$STAGING_KEYSTORE_BASE64" "$STAGING_STORE_PASSWORD" "$STAGING_KEY_ALIAS" "$STAGING_KEY_PASSWORD" )
+          configured=0
+          for value in "${values[@]}"; do
+            if [ -n "$value" ]; then configured=$((configured + 1)); fi
+          done
+          if [ "$configured" -ne 4 ]; then
+            echo "::error::All four NIMO_STAGING_* repository secrets are required. No APKs will be built."
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/nimo-staging-signing.jks"
+          printf '%s' "$STAGING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "NIMO_STAGING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "NIMO_STAGING_STORE_PASSWORD=$STAGING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "NIMO_STAGING_KEY_ALIAS=$STAGING_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "NIMO_STAGING_KEY_PASSWORD=$STAGING_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "Persistent staging signing key configured."
+
+      - name: Install dependencies and generate localizations
+        run: |
+          flutter pub get
+          flutter gen-l10n
+
+      - name: Analyze Customer and shared role routing
+        run: flutter analyze lib/staging/customer_dashboard.dart lib/staging/role_gate_screen.dart lib/staging/nimo_staging_api.dart
+
+      - name: Build Admin staging APK
+        run: |
+          flutter build apk --debug --flavor admin --build-name=1.0.30 --build-number=30 \
+            --dart-define=NIMO_EXPECTED_ROLE=admin \
+            --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:b7fff890e95908fc235da9 \
+            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
+
+      - name: Build Manager staging APK
+        run: |
+          flutter build apk --debug --flavor manager --build-name=1.0.30 --build-number=30 \
+            --dart-define=NIMO_EXPECTED_ROLE=manager_operator \
+            --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:5d4cc3b5fcfbdb11235da9 \
+            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
+
+      - name: Build Customer staging APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          CUSTOMER_CONFIG="android/app/src/customer/google-services.json"
+          test -f "$CUSTOMER_CONFIG"
+          CUSTOMER_APP_ID="$(jq -r '.client[] | select(.client_info.android_client_info.package_name == "com.nimo.customer") | .client_info.mobilesdk_app_id' "$CUSTOMER_CONFIG" | head -n 1)"
+          test -n "$CUSTOMER_APP_ID"
+          test "$CUSTOMER_APP_ID" != "null"
+          flutter build apk --debug --flavor customer --build-name=1.0.30 --build-number=30 \
+            --dart-define=NIMO_EXPECTED_ROLE=customer \
+            --dart-define=NIMO_FIREBASE_APP_ID="$CUSTOMER_APP_ID" \
+            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
+
+      - name: Verify all three APK signing fingerprints
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x ./gradlew
+          ./gradlew :app:signingReport | tee "$RUNNER_TEMP/signing-report.txt"
+          EXPECTED_SHA1="48:1C:99:6E:5A:90:3D:A9:40:FD:54:52:63:04:BB:52:90:72:EC:13"
+          COUNT="$(grep -F "$EXPECTED_SHA1" "$RUNNER_TEMP/signing-report.txt" | wc -l)"
+          if [ "$COUNT" -lt 3 ]; then
+            echo "::error::Expected persistent staging SHA-1 was not found for all three app variants."
+            exit 1
+          fi
+
+      - name: Upload Admin staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiMo-Admin-Staging-Debug-APK
+          path: build/app/outputs/flutter-apk/app-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Manager staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiMo-Manager-Staging-Debug-APK
+          path: build/app/outputs/flutter-apk/app-manager-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Customer staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiMo-Customer-Staging-Debug-APK
+          path: build/app/outputs/flutter-apk/app-customer-debug.apk
+          if-no-files-found: error
+          retention-days: 14
