@@ -59,6 +59,37 @@ jobs:
       - name: Generate app localizations
         run: flutter gen-l10n
 
+      - name: Configure persistent staging signing key when repository secrets are available
+        shell: bash
+        env:
+          STAGING_KEYSTORE_BASE64: ${{ secrets.NIMO_STAGING_KEYSTORE_BASE64 }}
+          STAGING_STORE_PASSWORD: ${{ secrets.NIMO_STAGING_STORE_PASSWORD }}
+          STAGING_KEY_ALIAS: ${{ secrets.NIMO_STAGING_KEY_ALIAS }}
+          STAGING_KEY_PASSWORD: ${{ secrets.NIMO_STAGING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          values=( "$STAGING_KEYSTORE_BASE64" "$STAGING_STORE_PASSWORD" "$STAGING_KEY_ALIAS" "$STAGING_KEY_PASSWORD" )
+          configured=0
+          for value in "${values[@]}"; do
+            if [ -n "$value" ]; then configured=$((configured + 1)); fi
+          done
+          if [ "$configured" -eq 0 ]; then
+            echo "::warning::Persistent staging signing is not configured. APKs will use the temporary GitHub runner debug key; Google Sign-In SHA-1 is not stable."
+            exit 0
+          fi
+          if [ "$configured" -ne 4 ]; then
+            echo "::error::Staging signing secrets are incomplete. Configure all four NIMO_STAGING_* secrets or remove all four."
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/nimo-staging-signing.jks"
+          printf '%s' "$STAGING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "NIMO_STAGING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "NIMO_STAGING_STORE_PASSWORD=$STAGING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "NIMO_STAGING_KEY_ALIAS=$STAGING_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "NIMO_STAGING_KEY_PASSWORD=$STAGING_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "Persistent staging signing key configured."
+
       - name: Analyze Customer app and shared role routing
         run: flutter analyze lib/staging/customer_dashboard.dart lib/staging/role_gate_screen.dart lib/staging/nimo_staging_api.dart
 
