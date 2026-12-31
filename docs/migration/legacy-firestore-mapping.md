@@ -199,3 +199,13 @@ Flutter dependency and APK build checks are running through the existing draft P
 - Added Flutter API methods to load the directory and assign an application using the existing Admin-only `PUT /api/v1/applications/{id}` route.
 - Application detail UI now allows Admin to select an active Manager/Operator and assign/reassign applications in `under_review` or `assigned` status. Server-side authorization and audit event logic remain authoritative.
 - Worker tests cover Admin success and Manager/Operator denial. The latest Worker CI run for commit `41b0dcaab45b5549eb4a9201a998ece29793a6cd` passed. Staging APK build is still running; device testing has not happened.
+
+
+## Staging implementation update: Admin service and category management
+
+- Added Admin-only `GET /api/v1/admin/services` and `GET /api/v1/admin/categories` list endpoints.
+- Added Admin-only `PUT /api/v1/admin/services/{id}` and `PUT /api/v1/admin/categories/{id}` save/upsert endpoints.
+- Records retain the complete source-compatible payload in D1 `payload_json`; service price values remain in their original legacy units inside that payload. The code does not convert legacy price values into paise without a confirmed unit definition.
+- Admin app now exposes separate Service and Category screens, with add/edit, active/inactive toggle, and core service text/price/category/tag fields. Other legacy service fields (requiredDocs, fromInputs, langDetails, images and PDF metadata) are preserved from the existing payload rather than being discarded. Secure image/PDF upload and editing is not yet implemented.
+- Every save is written with an audit event in the same D1 batch. Manager/Operator cannot read or write these catalog endpoints. No physical delete route is exposed; records are deactivated instead.
+- Worker tests, TypeScript typecheck and Wrangler deploy dry-run passed for commit `23f0268c95e6d104973763bff9034bfe5446d6ac`. Admin/Manager APK build is still running. No live deployment or Production change was made.
