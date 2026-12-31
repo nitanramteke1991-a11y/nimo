@@ -44,6 +44,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate app localizations
+        run: flutter gen-l10n
+
       - name: Build Admin staging debug APK
         run: |
           flutter build apk --debug --flavor admin --build-name=1.0.30 --build-number=30 \
