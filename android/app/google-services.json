@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "1098603431564-8j2h0bogl781asl0hnjr83mireu3pfma.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.admin",
+            "certificate_hash": "764bd518525c37e384a426137fc4942da481144e"
+          }
+        },
+        {
           "client_id": "1098603431564-i7rafpif5csv9vk9si3ka04ar424jk8f.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -43,7 +51,7 @@
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "1098603431564-qhg36j5a3d37r771igmig83rq0.apps.googleusercontent.com",
+              "client_id": "1098603431564-qhg36j5a3d37r771igmig83dqnf35rq0.apps.googleusercontent.com",
               "client_type": 3
             }
           ]
@@ -87,6 +95,14 @@
         }
       },
       "oauth_client": [
+        {
+          "client_id": "1098603431564-3h2jjr3v1374gfq1r5hma7d1bgsehbk4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nimo.manager",
+            "certificate_hash": "764bd518525c37e384a426137fc4942da481144e"
+          }
+        },
         {
           "client_id": "1098603431564-jm4hel1us58uoslvf5keeq2k5mkicab3.apps.googleusercontent.com",
           "client_type": 1,
