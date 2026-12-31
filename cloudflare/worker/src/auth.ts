@@ -6,7 +6,7 @@ export interface AuthContext {
 }
 
 interface FirebaseLookupResponse {
-  users?: Array<{ localId?: string }>;
+  users?: Array<{ localId?: string; phoneNumber?: string; displayName?: string; email?: string }>;
 }
 
 interface FirebaseIdTokenClaims {
