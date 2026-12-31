@@ -156,8 +156,9 @@ describe("Firebase ID token authentication", () => {
 
   it("does not auto-assign Customer to a verified account signed in with a non-Google provider", async () => {
     const all = vi.fn().mockResolvedValue({ results: [] });
+    const first = vi.fn().mockResolvedValue(null);
     const run = vi.fn().mockResolvedValue({ success: true });
-    const bind = vi.fn().mockReturnValue({ all, run });
+    const bind = vi.fn().mockReturnValue({ all, first, run });
     const prepare = vi.fn().mockReturnValue({ bind });
     const env = {
       DB: { prepare } as never,
