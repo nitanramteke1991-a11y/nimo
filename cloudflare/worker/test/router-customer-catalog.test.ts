@@ -17,7 +17,7 @@ function makeEnv(role = "customer") {
         : null,
       run: async () => ({ success: true, meta: { changes: 1 } })
     }),
-    all: async () => ({ results: [] })
+    all: async () => ({ results: sql.includes("FROM services") ? [{ id: "svc-pan", name: "PAN Card", active: 1, payload_json: JSON.stringify({ price: 100 }) }] : [] })
   }));
   const batch = vi.fn(async () => [
     { success: true, meta: { changes: 1 } },
