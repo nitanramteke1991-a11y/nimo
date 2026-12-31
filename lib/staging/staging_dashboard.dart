@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
+import 'package:nimo/staging/staging_content_screen.dart';
 import 'package:nimo/screens/login/login_screen.dart';
 
 class StagingDashboard extends StatefulWidget {
@@ -67,6 +68,13 @@ class _StagingDashboardState extends State<StagingDashboard> {
               onPressed: () => _openCatalog('services'),
               icon: const Icon(Icons.miscellaneous_services),
               tooltip: 'सेवा व्यवस्थापन',
+            ),
+            IconButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => StagingContentScreen(api: widget.api)),
+              ),
+              icon: const Icon(Icons.campaign),
+              tooltip: 'बॅनर आणि बातम्या',
             ),
             IconButton(
               onPressed: () => _openCatalog('categories'),
