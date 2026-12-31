@@ -141,7 +141,7 @@ describe("Firebase ID token authentication", () => {
     ));
 
     await expect(authenticate(new Request("https://example.test/me", {
-      headers: { authorization: `Bearer ${makeToken()}` }
+      headers: { authorization: `Bearer ${makeToken({ firebase: { sign_in_provider: "google.com" } })}` }
     }), env)).resolves.toEqual({ uid: "firebase-user-123", roles: ["customer"] });
 
     const customerRoleInsert = prepare.mock.calls.find(([sql]) =>
@@ -151,6 +151,36 @@ describe("Firebase ID token authentication", () => {
     expect(String(customerRoleInsert?.[0])).toContain("NOT EXISTS");
     expect(String(customerRoleInsert?.[0])).toContain("manager_operator_invites");
     expect(run).toHaveBeenCalled();
+  });
+
+
+  it("does not auto-assign Customer to a verified account signed in with a non-Google provider", async () => {
+    const all = vi.fn().mockResolvedValue({ results: [] });
+    const run = vi.fn().mockResolvedValue({ success: true });
+    const bind = vi.fn().mockReturnValue({ all, run });
+    const prepare = vi.fn().mockReturnValue({ bind });
+    const env = {
+      DB: { prepare } as never,
+      FIREBASE_PROJECT_ID: PROJECT_ID,
+      FIREBASE_WEB_API_KEY: "test-web-api-key"
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        users: [{
+          localId: "firebase-user-123",
+          email: "customer@example.test",
+          emailVerified: true
+        }]
+      }), { status: 200 })
+    ));
+
+    await expect(authenticate(new Request("https://example.test/me", {
+      headers: { authorization: `Bearer ${makeToken({ firebase: { sign_in_provider: "password" } })}` }
+    }), env)).resolves.toEqual({ uid: "firebase-user-123", roles: [] });
+
+    expect(prepare.mock.calls.some(([sql]) =>
+      String(sql).includes("INSERT INTO user_roles") && String(sql).includes("'customer'")
+    )).toBe(false);
   });
 
   it("rejects a validly looked-up token issued for a different Firebase project", async () => {
