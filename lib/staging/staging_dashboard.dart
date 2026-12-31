@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cross_file/cross_file.dart';
@@ -204,7 +205,17 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
     final documentsController = TextEditingController(text: payload['documents']?.toString() ?? '');
     final tagsController = TextEditingController(text: (payload['tags'] is List ? (payload['tags'] as List).join(', ') : ''));
     final categoriesController = TextEditingController(text: (payload['categories'] is List ? (payload['categories'] as List).join(', ') : ''));
+    final requiredDocsController = TextEditingController(
+      text: const JsonEncoder.withIndent('  ').convert(payload['requiredDocs'] is List ? payload['requiredDocs'] : <dynamic>[]),
+    );
+    final formFieldsController = TextEditingController(
+      text: const JsonEncoder.withIndent('  ').convert(payload['fromInputs'] is List ? payload['fromInputs'] : <dynamic>[]),
+    );
+    final languageDetailsController = TextEditingController(
+      text: const JsonEncoder.withIndent('  ').convert(payload['langDetails'] is List ? payload['langDetails'] : <dynamic>[]),
+    );
     bool active = original['active'] != false;
+    String? jsonValidationError;
     final idController = TextEditingController(text: original['id']?.toString() ?? '');
 
     final saved = await showDialog<bool>(
@@ -237,6 +248,48 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
                     TextField(controller: eligibilityController, maxLines: 2, decoration: const InputDecoration(labelText: 'पात्रता')),
                     TextField(controller: exclusionsController, maxLines: 2, decoration: const InputDecoration(labelText: 'अपात्रता / Exclusions')),
                     TextField(controller: documentsController, maxLines: 2, decoration: const InputDecoration(labelText: 'कागदपत्रांची माहिती')),
+                    const SizedBox(height: 12),
+                    const Align(alignment: Alignment.centerLeft, child: Text('अधिक सेवा सेटिंग्ज (JSON)', style: TextStyle(fontWeight: FontWeight.bold))),
+                    TextField(
+                      controller: requiredDocsController,
+                      minLines: 3,
+                      maxLines: 8,
+                      keyboardType: TextInputType.multiline,
+                      decoration: const InputDecoration(
+                        labelText: 'Required Documents',
+                        helperText: 'प्रत्येक नोंदीत name आणि mandatory.front/back/status वापरा.',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: formFieldsController,
+                      minLines: 3,
+                      maxLines: 8,
+                      keyboardType: TextInputType.multiline,
+                      decoration: const InputDecoration(
+                        labelText: 'फॉर्म फील्ड्स (fromInputs)',
+                        helperText: 'जुन्या Marathi form field संरचनेप्रमाणे JSON array.',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: languageDetailsController,
+                      minLines: 3,
+                      maxLines: 8,
+                      keyboardType: TextInputType.multiline,
+                      decoration: const InputDecoration(
+                        labelText: 'बहुभाषिक माहिती (langDetails)',
+                        helperText: 'code आणि html मधील details/benefits/eligibility/exclusions/document.',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    if (jsonValidationError != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(jsonValidationError!, style: const TextStyle(color: Colors.red)),
+                      ),
                   ],
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -246,7 +299,7 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
                   ),
                   if (_services)
                     const Text(
-                      'Required Docs, Marathi form fields, language details, images आणि PDF metadata सध्याच्या नोंदीत जसे आहेत तसे सुरक्षित ठेवले जातील.',
+                      'Images आणि PDF metadata सध्या मूळ नोंदीतून जतन होतात. सुरक्षित private upload पुढील टप्प्यात जोडला जाईल.',
                       style: TextStyle(fontSize: 12, color: Colors.black54),
                     )
                   else
@@ -264,6 +317,20 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
               onPressed: () {
                 if (nameController.text.trim().isEmpty ||
                     (existing == null && idController.text.trim().isEmpty)) return;
+                if (_services) {
+                  try {
+                    final requiredDocs = jsonDecode(requiredDocsController.text);
+                    final formFields = jsonDecode(formFieldsController.text);
+                    final languageDetails = jsonDecode(languageDetailsController.text);
+                    if (requiredDocs is! List || formFields is! List || languageDetails is! List) {
+                      throw const FormatException('JSON array आवश्यक आहे.');
+                    }
+                    jsonValidationError = null;
+                  } on FormatException {
+                    setDialogState(() => jsonValidationError = 'JSON चुकीचा आहे. तिन्ही सेटिंग्जमध्ये वैध JSON array द्या.');
+                    return;
+                  }
+                }
                 Navigator.pop(dialogContext, true);
               },
               child: const Text('जतन करा'),
@@ -295,6 +362,9 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
         updatedPayload['documents'] = documentsController.text;
         updatedPayload['tags'] = tagsController.text.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
         updatedPayload['categories'] = categoriesController.text.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+        updatedPayload['requiredDocs'] = jsonDecode(requiredDocsController.text) as List<dynamic>;
+        updatedPayload['fromInputs'] = jsonDecode(formFieldsController.text) as List<dynamic>;
+        updatedPayload['langDetails'] = jsonDecode(languageDetailsController.text) as List<dynamic>;
       }
       setState(() => _saving = true);
       try {
@@ -325,6 +395,9 @@ class _StagingCatalogScreenState extends State<StagingCatalogScreen> {
     documentsController.dispose();
     tagsController.dispose();
     categoriesController.dispose();
+    requiredDocsController.dispose();
+    formFieldsController.dispose();
+    languageDetailsController.dispose();
     idController.dispose();
   }
 
