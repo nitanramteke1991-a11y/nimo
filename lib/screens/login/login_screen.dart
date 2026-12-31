@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/material.dart';
 import 'package:nimo/constant/constants.dart';
 import 'package:nimo/providers/locals_provider.dart';
@@ -20,11 +21,21 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
 
     try {
-      final provider = GoogleAuthProvider()..addScope('email');
-      final credential =
-          await FirebaseAuth.instance.signInWithProvider(provider);
+      // Use the native Android Google Sign-In flow instead of a browser
+      // Custom Tab. Firebase then validates the Google ID token.
+      final googleUser = await GoogleSignIn(scopes: ['email']).signIn();
+      if (googleUser == null) {
+        return; // The user cancelled the account picker.
+      }
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final userCredential =
+          await FirebaseAuth.instance.signInWithCredential(credential);
 
-      if (credential.user == null || credential.user!.email == null) {
+      if (userCredential.user == null || userCredential.user!.email == null) {
         throw FirebaseAuthException(
           code: 'missing-google-account',
           message: 'Google खात्याची माहिती मिळाली नाही.',
@@ -39,6 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
         (_) => false,
       );
     } on FirebaseAuthException catch (error) {
+      debugPrint('NiMo Google/Firebase sign-in failed: ${error.code}');
       if (!mounted) return;
       final message = switch (error.code) {
         'account-exists-with-different-credential' =>
