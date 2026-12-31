@@ -14,7 +14,7 @@ function makeToken(overrides: Record<string, unknown> = {}) {
     auth_time: NOW,
     ...overrides
   };
-  const payload = btoa(JSON.stringify(claims)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const payload = btoa(JSON.stringify(claims)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   return `e30.${payload}.signature`;
 }
 
