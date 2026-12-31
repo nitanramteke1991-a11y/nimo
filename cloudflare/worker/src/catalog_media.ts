@@ -84,3 +84,33 @@ export async function uploadCatalogMedia(
   }
   return { storageKey, contentType: contentType.toLowerCase().split(";")[0].trim(), sizeBytes: bytes.byteLength };
 }
+
+export async function downloadCatalogMedia(
+  db: D1Database,
+  bucket: R2Bucket,
+  identity: AuthContext,
+  kind: "services" | "categories",
+  recordId: string,
+  storageKey: string
+): Promise<{ object: R2ObjectBody; contentType: string; fileName: string }> {
+  assertAdmin(identity);
+  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(recordId)) throw new CatalogMediaError("Invalid catalog record ID");
+  const prefix = `catalog/${kind}/${recordId}/`;
+  if (!storageKey.startsWith(prefix) || storageKey.includes("..") || storageKey.includes("\\")) {
+    throw new CatalogMediaError("Invalid media reference", 400, "BAD_MEDIA_REFERENCE");
+  }
+  const table = kind === "services" ? "services" : "categories";
+  const row = await db.prepare(`SELECT payload_json FROM ${table} WHERE id = ? LIMIT 1`).bind(recordId).first<{ payload_json: string }>();
+  if (!row) throw new CatalogMediaError("Catalog record not found", 404, "NOT_FOUND");
+  let payload: Record<string, unknown> = {};
+  try { const parsed: unknown = JSON.parse(row.payload_json); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payload = parsed as Record<string, unknown>; } catch { payload = {}; }
+  const media = Array.isArray(payload.privateMedia) ? payload.privateMedia : [];
+  const allowed = media.some((item) => item && typeof item === "object" && (item as Record<string, unknown>).storageKey === storageKey);
+  if (!allowed) throw new CatalogMediaError("Media reference is not attached to this record", 404, "NOT_FOUND");
+  const object = await bucket.get(storageKey);
+  if (!object) throw new CatalogMediaError("Media file not found", 404, "NOT_FOUND");
+  const contentType = object.httpMetadata?.contentType ?? "application/octet-stream";
+  if (!["application/pdf", "image/jpeg", "image/png"].includes(contentType)) throw new CatalogMediaError("Unsupported stored media type", 415, "FILE_TYPE_UNSUPPORTED");
+  const extension = contentType === "application/pdf" ? "pdf" : contentType === "image/png" ? "png" : "jpg";
+  return { object, contentType, fileName: `nimo-${recordId}-${crypto.randomUUID()}.${extension}` };
+}
