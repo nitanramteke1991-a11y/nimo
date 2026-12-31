@@ -115,7 +115,7 @@ jobs:
           cd android
           chmod +x ./gradlew
           ./gradlew :app:signingReport | tee "$RUNNER_TEMP/signing-report.txt"
-          EXPECTED_SHA1="48:1C:99:6E:5A:90:3D:A9:40:FD:54:52:63:04:BB:52:90:72:EC:13"
+          EXPECTED_SHA1="F4:8B:B1:4D:08:41:E9:7A:F0:E2:E2:C7:41:AB:DC:FB:A7:26:8B:41"
           COUNT="$(grep -F "$EXPECTED_SHA1" "$RUNNER_TEMP/signing-report.txt" | wc -l)"
           if [ "$COUNT" -lt 3 ]; then
             echo "::error::Expected persistent staging SHA-1 was not found for all three app variants."
