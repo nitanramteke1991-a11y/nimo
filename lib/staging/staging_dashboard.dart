@@ -1,4 +1,9 @@
+import 'dart:io';
+
+import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
 import 'package:nimo/screens/login/login_screen.dart';
@@ -35,6 +40,33 @@ class _StagingDashboardState extends State<StagingDashboard> {
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (_) => false,
     );
+  }
+
+  Future<void> _downloadDocument(String documentId, String fileName) async {
+    setState(() => _downloadingDocumentId = documentId);
+    try {
+      final bytes = await widget.api.downloadApplicationDocument(
+        widget.applicationId,
+        documentId,
+      );
+      final directory = await getTemporaryDirectory();
+      final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final file = File('${directory.path}/${DateTime.now().millisecondsSinceEpoch}_$safeName');
+      await file.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'NiMo अर्ज कागदपत्र: $fileName',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is NimoApiException
+          ? error.message
+          : 'कागदपत्र डाउनलोड करता आले नाही.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _downloadingDocumentId = null);
+    }
   }
 
   @override
@@ -148,12 +180,15 @@ class StagingApplicationDetail extends StatefulWidget {
 
 class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
   late Future<Map<String, dynamic>> _application;
+  late Future<List<Map<String, dynamic>>> _documents;
   bool _saving = false;
+  String? _downloadingDocumentId;
 
   @override
   void initState() {
     super.initState();
     _application = widget.api.getApplication(widget.applicationId);
+    _documents = widget.api.getApplicationDocuments(widget.applicationId);
   }
 
   List<String> _allowedNext(String status) {
@@ -240,6 +275,75 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
               _detail('Manager/Operator ID', app['manager_operator_id']),
               _detail('स्थिती', _label(status)),
               _detail('पेमेंट स्थिती', app['payment_status']),
+              const Divider(height: 28),
+              const Text('अर्जाची कागदपत्रे', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: _documents,
+                builder: (context, documentSnapshot) {
+                  if (documentSnapshot.connectionState != ConnectionState.done) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (documentSnapshot.hasError) {
+                    final error = documentSnapshot.error;
+                    final message = error is NimoApiException
+                        ? error.message
+                        : 'कागदपत्रांची यादी लोड झाली नाही.';
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(message),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _documents = widget.api.getApplicationDocuments(widget.applicationId);
+                          }),
+                          child: const Text('पुन्हा प्रयत्न करा'),
+                        ),
+                      ],
+                    );
+                  }
+                  final documents = documentSnapshot.data ?? [];
+                  if (documents.isEmpty) {
+                    return const Text('या अर्जासाठी कागदपत्रे उपलब्ध नाहीत.');
+                  }
+                  return Column(
+                    children: documents.map((document) {
+                      final documentId = document['id']?.toString() ?? '';
+                      final fileName = document['originalName']?.toString() ?? 'कागदपत्र';
+                      final kind = document['kind']?.toString() ?? '';
+                      final isDownloading = _downloadingDocumentId == documentId;
+                      return Card(
+                        child: ListTile(
+                          leading: Icon(
+                            (document['contentType']?.toString() ?? '').contains('pdf')
+                                ? Icons.picture_as_pdf
+                                : Icons.image,
+                            color: const Color(0xFFE91E63),
+                          ),
+                          title: Text(fileName, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('$kind • ${document['createdAt'] ?? ''}'),
+                          trailing: IconButton(
+                            tooltip: 'डाउनलोड / शेअर',
+                            onPressed: documentId.isEmpty || _downloadingDocumentId != null
+                                ? null
+                                : () => _downloadDocument(documentId, fileName),
+                            icon: isDownloading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.download),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
               if (nextStatuses.isNotEmpty) ...[
                 const Divider(height: 28),
                 const Text('पुढील स्थिती', style: TextStyle(fontWeight: FontWeight.bold)),
