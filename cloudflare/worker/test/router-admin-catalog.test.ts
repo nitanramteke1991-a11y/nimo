@@ -40,7 +40,7 @@ describe("Admin catalog routes", () => {
     vi.stubGlobal("fetch", authFetch("admin-1"));
     const env = makeEnv("admin");
     const services = await worker.fetch(new Request(
-      "https://nimo-staging-api.example.workers.dev/api/v1/admin/services/svc-1",
+      "https://nimo-staging-api.example.workers.dev/api/v1/admin/services",
       { headers: { authorization: `Bearer ${makeFirebaseTestToken("admin-1")}` } }
     ), env);
     expect(services.status).toBe(200);
@@ -85,7 +85,7 @@ describe("Admin catalog routes", () => {
   it("rejects service writes with missing names", async () => {
     vi.stubGlobal("fetch", authFetch("admin-1"));
     const response = await worker.fetch(new Request(
-      "https://nimo-staging-api.example.workers.dev/api/v1/admin/services",
+      "https://nimo-staging-api.example.workers.dev/api/v1/admin/services/svc-1",
       {
         method: "PUT",
         headers: {
