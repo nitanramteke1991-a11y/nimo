@@ -3,9 +3,9 @@ import worker from "../src/index";
 import { makeFirebaseTestToken } from "./firebase-token";
 
 function envFor(role: string) {
-  const prepare = vi.fn((_sql: string) => ({
+  const prepare = vi.fn((sql: string) => ({
     bind: (..._values: unknown[]) => ({
-      all: async () => ({ results: [] }),
+      all: async () => ({ results: sql.includes("SELECT user_roles") ? [{ role }] : [] }),
       first: async () => null,
       run: async () => ({ meta: { changes: 1 } })
     })
