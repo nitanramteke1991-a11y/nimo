@@ -1,5 +1,6 @@
 name: NiMo Staging Admin and Manager APKs
 # Pushes to the staging feature branch automatically run this workflow.
+# Build trigger refresh: dependency compatibility fix for Dart 3.5.
 
 on:
   push:
