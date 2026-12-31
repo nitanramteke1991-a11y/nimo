@@ -1,0 +1,68 @@
+name: NiMo Staging API Smoke Check
+
+on:
+  pull_request:
+    branches:
+      - feature/cloudflare-data-migration
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: Type STAGING to run checks against the NiMo staging Worker
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  staging-api-smoke:
+    if: github.event_name == 'pull_request' || inputs.confirm_staging == 'STAGING'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check staging health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://nimo-staging-api.nitanramteke1991.workers.dev"
+          body="$(mktemp)"
+          headers="$(mktemp)"
+          trap 'rm -f "$body" "$headers"' EXIT
+          status="$(curl --silent --show-error --dump-header "$headers" --output "$body" --write-out '%{http_code}' "$base/api/v1/health")"
+          test "$status" = "200"
+          jq -e '.data.status == "ok" and .data.environment == "staging"' "$body"
+          grep -qi '^cache-control:.*no-store' "$headers"
+
+      - name: Verify protected endpoints reject anonymous requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://nimo-staging-api.nitanramteke1991.workers.dev"
+          for path in /api/v1/me /api/v1/applications /api/v1/notifications; do
+            body="$(mktemp)"
+            trap 'rm -f "$body"' EXIT
+            status="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' "$base$path")"
+            if [ "$status" != "401" ]; then
+              echo "Expected HTTP 401 for anonymous GET $path, received $status"
+              cat "$body"
+              exit 1
+            fi
+            jq -e '.error.code == "UNAUTHORIZED"' "$body"
+            rm -f "$body"
+            trap - EXIT
+          done
+
+      - name: Verify invalid bearer token is rejected
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://nimo-staging-api.nitanramteke1991.workers.dev"
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          status="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' \
+            -H 'Authorization: Bearer invalid-staging-smoke-token' "$base/api/v1/me")"
+          if [ "$status" != "401" ]; then
+            echo "Expected HTTP 401 for an invalid bearer token, received $status"
+            cat "$body"
+            exit 1
+          fi
+          jq -e '.error.code == "UNAUTHORIZED"' "$body"
