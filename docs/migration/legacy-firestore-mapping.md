@@ -179,3 +179,15 @@ The repository's `lib/screens/` tree includes application, category, news, payme
 - Staging Admin customer/service/category/banner/payment/plan/wallet/settings management screens: not evidenced by the inspected Staging dashboard/API client.
 
 Do not mark these features complete based only on collection names or the existence of a data table. Before claiming full parity, locate the original Admin Flutter project/source or reconstruct only the behaviors that can be confirmed from the legacy Admin APK/screens and trusted backend logic. Do not create guessed destructive actions or expose legacy customer data.
+
+
+## Staging implementation update: private application documents
+
+On 2026-12-31, the Staging Flutter app was extended to call the existing authenticated private-document routes:
+
+- `GET /api/v1/applications/{applicationId}/documents` to list document metadata.
+- `GET /api/v1/applications/{applicationId}/documents/{documentId}` to retrieve the authorized file bytes.
+- The application detail screen now shows available document name/type/date and offers a download/share action using an app-temporary file. It does not expose R2 object keys or public file URLs.
+- Existing Worker authorization remains authoritative: Admin, the assigned Manager/Operator, and the owning customer have only their allowed access; customer generated outputs remain payment-gated.
+
+Flutter dependency and APK build checks are running through the existing draft PR #9. This UI cannot show legacy attachments until their actual bytes and metadata are safely migrated into Staging D1/private R2. No APK has been distributed, no PR merged, and no Production service changed.
