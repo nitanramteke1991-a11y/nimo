@@ -69,3 +69,38 @@ Until their document shapes and app access patterns are inspected, preserve `ban
 ## Current blocker
 
 The collection list and one sample application document have been inspected, and the legacy user/service model definitions have been read from the repository. Actual user, service, category, and application records plus document bytes have not been exported. Therefore no data import is safe or possible yet.
+
+
+## Confirmed service document shape (sample from Firebase Console)
+
+Observed service document ID: `0ON4awuUEElI9KP85dNo`. Fields visible in the sample:
+
+- `active`: boolean
+- `benefits`, `details`, `documents`, `eligibility`, `exclusions`, `exlusions`: strings (some HTML content)
+- `categories`: array of category document IDs
+- `createdAt`: Firestore timestamp
+- `discountedPrice`, `distributorPrice`, `price`, `retailerPrice`: integer values (currency unit must be confirmed before conversion)
+- `fromInputs`: array of customer form labels (sample includes Marathi labels)
+- `id`: string (sample matches document ID)
+- `images`: array (sample displayed empty)
+- `isPDf`, `pdflink`: nullable fields in the sample
+- `langDetails`: array of language maps with `code` and nested `html` fields (`benefits`, `details`, `document`, `eligibility`, `exclusions`)
+- `name`: service name
+- `requiredDocs`: array of document maps with `name` and `mandatory.front`, `mandatory.back`, `mandatory.status`
+- `tags`: array of search/display labels
+
+The sample is an Income Tax Return (ITR) service and contains Marathi HTML text and customer-input labels. Avoid logging or exposing full payloads because some services may include sensitive instructions or user-input field definitions.
+
+## Confirmed category model from legacy code
+
+The legacy category model reads `categories` fields: document ID, `name`, `active`, `createdAt`, and `image`. The app fetches only active categories and sorts newest first. Preserve source IDs and the full original object in `categories.payload_json`.
+
+## Updated service mapping rules
+
+- Preserve service document ID in `services.id`.
+- Preserve the full original service object in `services.payload_json`, including multilingual HTML, input labels, required document definitions, images and nullable PDF fields.
+- Map `active` to the normalized integer flag.
+- Map `name` to the normalized name.
+- Map `categories[0]` only to `category_id` when a single category relationship is needed; preserve the complete categories array in payload because a service may belong to multiple categories.
+- Do not convert `price`, `discountedPrice`, `distributorPrice`, or `retailerPrice` to paise until the currency unit and intended price semantics are confirmed. Retain original integer values unchanged in payload.
+- Any image/PDF references that point to Firebase Storage must be inspected and, where files are required, copied into private R2 before Staging uses them. Do not assume a URL remains accessible or safe.
