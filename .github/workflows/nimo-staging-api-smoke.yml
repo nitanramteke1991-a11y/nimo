@@ -1,19 +1,15 @@
 name: NiMo Staging API Smoke Check
 
 on:
-  workflow_dispatch:
-    inputs:
-      confirm_staging_only:
-        description: "Type STAGING to test only the deployed NiMo staging Worker"
-        required: true
-        type: string
+  pull_request:
+    branches:
+      - feature/cloudflare-data-migration
 
 permissions:
   contents: read
 
 jobs:
   staging-api-smoke:
-    if: ${{ inputs.confirm_staging_only == 'STAGING' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check staging health endpoint
