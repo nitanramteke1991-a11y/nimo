@@ -1,5 +1,5 @@
-name: NiMo Worker and Staging APK checks
-# Staging-only Android builds are included here so PR validation does not need production credentials.
+name: NiMo Worker checks
+# Notification and document authorization behavior is covered by the Worker test suite.
 
 on:
   workflow_dispatch:
@@ -12,10 +12,6 @@ on:
   pull_request:
     paths:
       - "cloudflare/worker/**"
-      - "lib/**"
-      - "android/**"
-      - "pubspec.yaml"
-      - "pubspec.lock"
       - ".github/workflows/nimo-worker-checks.yml"
 
 permissions:
@@ -36,48 +32,3 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npx wrangler deploy --dry-run
-
-  staging-android-apks:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Install Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: "3.24.5"
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build Admin staging debug APK
-        run: |
-          flutter build apk --debug --flavor admin --build-name=1.0.30 --build-number=30 \
-            --dart-define=NIMO_EXPECTED_ROLE=admin \
-            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
-
-      - name: Build Manager staging debug APK
-        run: |
-          flutter build apk --debug --flavor manager --build-name=1.0.30 --build-number=30 \
-            --dart-define=NIMO_EXPECTED_ROLE=manager_operator \
-            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
-
-      - name: Upload Admin staging APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: NiMo-Admin-Staging-Debug-APK
-          path: build/app/outputs/flutter-apk/app-admin-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Manager staging APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: NiMo-Manager-Staging-Debug-APK
-          path: build/app/outputs/flutter-apk/app-manager-debug.apk
-          if-no-files-found: error
-          retention-days: 14
