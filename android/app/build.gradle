@@ -47,6 +47,11 @@ android {
             applicationId "com.nimo.manager"
             manifestPlaceholders = [appName: "NiMo Manager"]
         }
+        customer {
+            dimension "nimoApp"
+            applicationId "com.nimo.customer"
+            manifestPlaceholders = [appName: "NiMo"]
+        }
     }
 
     signingConfigs {
