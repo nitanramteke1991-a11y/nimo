@@ -93,7 +93,8 @@ export async function transitionApplicationStatus(
        SET status = ?,
            updated_at = ?,
            completion_marked_at = CASE WHEN ? = 1 THEN ? WHEN ? = 1 THEN NULL ELSE completion_marked_at END,
-           documents_delete_after = CASE WHEN ? = 1 THEN ? WHEN ? = 1 THEN NULL ELSE documents_delete_after END
+           documents_delete_after = CASE WHEN ? = 1 THEN ? WHEN ? = 1 THEN NULL ELSE documents_delete_after END,
+           documents_deleted_at = CASE WHEN ? = 1 THEN NULL ELSE documents_deleted_at END
        WHERE id = ? AND status = ? AND manager_operator_id IS ?
          AND (? = 0 OR EXISTS (
            SELECT 1 FROM applications
@@ -109,6 +110,7 @@ export async function transitionApplicationStatus(
       isReopen ? 1 : 0,
       isCompletion ? 1 : 0, deleteAfter,
       isReopen ? 1 : 0,
+      isCompletion ? 1 : 0,
       applicationId, application.status, application.manager_operator_id,
       isReopen ? 1 : 0, applicationId, applicationId
     ),
