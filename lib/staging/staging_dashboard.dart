@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
 import 'package:nimo/staging/staging_content_screen.dart';
+import 'package:nimo/staging/staging_manager_operators_screen.dart';
 import 'package:nimo/screens/login/login_screen.dart';
 
 class StagingDashboard extends StatefulWidget {
@@ -64,6 +65,13 @@ class _StagingDashboardState extends State<StagingDashboard> {
         title: Text(_isAdmin ? 'NiMo Admin' : 'NiMo Manager/Operator'),
         actions: [
           if (_isAdmin) ...[
+            IconButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => StagingManagerOperatorsScreen(api: widget.api)),
+              ),
+              icon: const Icon(Icons.manage_accounts),
+              tooltip: 'Manager/Operator खाते',
+            ),
             IconButton(
               onPressed: () => _openCatalog('services'),
               icon: const Icon(Icons.miscellaneous_services),
