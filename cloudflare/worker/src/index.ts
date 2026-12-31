@@ -7,6 +7,7 @@ import { cleanupExpiredApplicationDocuments } from "./retention";
 import { listNotifications, markNotificationRead, NotificationAccessError } from "./notifications";
 import { listManagerOperators, ManagerDirectoryAccessError } from "./manager_operators";
 import { listCatalog, saveCatalogRecord, CatalogAccessError } from "./admin_catalog";
+import { uploadCatalogMedia, CatalogMediaError } from "./catalog_media";
 
 export interface Env {
   DB?: D1Database;
@@ -105,6 +106,41 @@ const worker = {
       return jsonResponse({
         data: { uid: auth.identity!.uid, roles: auth.identity!.roles }
       });
+    }
+
+    const catalogMediaMatch = /^\/admin\/(services|categories)\/([^/]+)\/media$/.exec(pathname);
+    if (catalogMediaMatch && request.method === "PUT") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB || !env.DOCUMENTS) {
+        return jsonResponse({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: "Media service temporarily unavailable" } }, 503);
+      }
+      let recordId: string;
+      try { recordId = decodeURIComponent(catalogMediaMatch[2]); }
+      catch {
+        return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid catalog record ID" } }, 400);
+      }
+      const declaredSize = Number(request.headers.get("content-length") ?? "0");
+      if (!Number.isSafeInteger(declaredSize) || declaredSize < 1 || declaredSize > 10 * 1024 * 1024) {
+        return jsonResponse({ error: { code: "FILE_SIZE_INVALID", message: "File must be between 1 byte and 10 MB" } }, 413);
+      }
+      try {
+        const bytes = await request.arrayBuffer();
+        if (bytes.byteLength !== declaredSize) {
+          return jsonResponse({ error: { code: "FILE_SIZE_MISMATCH", message: "Uploaded file size does not match Content-Length" } }, 400);
+        }
+        const kind = catalogMediaMatch[1] as "services" | "categories";
+        const data = await uploadCatalogMedia(
+          env.DB, env.DOCUMENTS, auth.identity!, kind, recordId,
+          request.headers.get("content-type") ?? "", bytes
+        );
+        return jsonResponse({ data }, 201);
+      } catch (error) {
+        if (error instanceof CatalogMediaError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse({ error: { code: "MEDIA_UPLOAD_FAILED", message: "Media could not be stored" } }, 503);
+      }
     }
 
     const catalogMatch = /^\/admin\/(services|categories)(?:\/([^/]+))?$/.exec(pathname);
