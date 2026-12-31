@@ -47,16 +47,23 @@ jobs:
       - name: Generate app localizations
         run: flutter gen-l10n
 
+      - name: Report staging debug signing fingerprints
+        run: |
+          cd android
+          ./gradlew :app:signingReport
+
       - name: Build Admin staging debug APK
         run: |
           flutter build apk --debug --flavor admin --build-name=1.0.30 --build-number=30 \
             --dart-define=NIMO_EXPECTED_ROLE=admin \
+            --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:b7fff890e95908fc235da9 \
             --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
 
       - name: Build Manager staging debug APK
         run: |
           flutter build apk --debug --flavor manager --build-name=1.0.30 --build-number=30 \
             --dart-define=NIMO_EXPECTED_ROLE=manager_operator \
+            --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:5d4cc3b5fcfbdb11235da9 \
             --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
 
       - name: Upload Admin staging APK
