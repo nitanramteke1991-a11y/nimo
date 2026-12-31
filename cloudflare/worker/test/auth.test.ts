@@ -82,9 +82,9 @@ describe("Firebase ID token authentication", () => {
     expect(prepare.mock.calls[1][0]).toContain("is_deactivated = 0");
   });
 
-  it("creates a D1 user profile from a verified Firebase account without granting a role", async () => {
+  it("automatically grants the least-privilege customer role to a new verified Firebase account", async () => {
     const run = vi.fn().mockResolvedValue({ success: true });
-    const all = vi.fn().mockResolvedValue({ results: [] });
+    const all = vi.fn().mockResolvedValue({ results: [{ role: "customer" }] });
     const bind = vi.fn().mockReturnValue({ run, all });
     const prepare = vi.fn().mockReturnValue({ bind });
     const env = {
@@ -105,7 +105,7 @@ describe("Firebase ID token authentication", () => {
 
     await expect(authenticate(new Request("https://example.test/me", {
       headers: { authorization: `Bearer ${makeToken()}` }
-    }), env)).resolves.toEqual({ uid: "firebase-user-123", roles: [] });
+    }), env)).resolves.toEqual({ uid: "firebase-user-123", roles: ["customer"] });
 
     expect(prepare.mock.calls[0][0]).toContain("INSERT INTO users");
     expect(bind).toHaveBeenCalledWith(
@@ -114,8 +114,11 @@ describe("Firebase ID token authentication", () => {
       "Test Customer",
       "customer@example.test"
     );
-    expect(run).toHaveBeenCalledOnce();
-    expect(prepare.mock.calls[1][0]).toContain("FROM user_roles");
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(prepare.mock.calls[1][0]).toContain("INSERT INTO user_roles");
+    expect(prepare.mock.calls[1][0]).toContain("'customer'");
+    expect(prepare.mock.calls[1][0]).toContain("is_deactivated = 0");
+    expect(prepare.mock.calls[2][0]).toContain("FROM user_roles");
   });
 
   it("rejects a validly looked-up token issued for a different Firebase project", async () => {
