@@ -66,7 +66,12 @@ function makeDb(options: { reopened?: boolean; docs?: Array<Record<string, unkno
       }
     })
   }));
-  return { db: { prepare } as never, prepare, app, docs };
+  const batch = async (statements: Array<{ run: () => Promise<{ meta?: { changes?: number } }> }>) => {
+    const results = [];
+    for (const statement of statements) results.push(await statement.run());
+    return results;
+  };
+  return { db: { prepare, batch } as never, prepare, app, docs };
 }
 
 describe("seven-day document retention", () => {
