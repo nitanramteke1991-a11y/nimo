@@ -6,7 +6,7 @@ export interface AuthContext {
 }
 
 interface FirebaseLookupResponse {
-  users?: Array<{ localId?: string; phoneNumber?: string; displayName?: string; email?: string }>;
+  users?: Array<{ localId?: string; phoneNumber?: string; displayName?: string; email?: string; emailVerified?: boolean }>;
 }
 
 interface FirebaseIdTokenClaims {
@@ -129,6 +129,39 @@ export async function authenticate(
         typeof firebaseUser.email === "string" ? firebaseUser.email : null
       )
       .run();
+
+    // A Manager/Operator role is granted only after Firebase verifies the exact
+    // Gmail address previously entered by Admin in the invitation table.
+    if (firebaseUser.emailVerified === true && typeof firebaseUser.email === "string") {
+      const invitedEmail = firebaseUser.email.trim().toLowerCase();
+      await env.DB.prepare(
+        `UPDATE manager_operator_invites
+         SET claimed_uid = ?, claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE lower(email) = ? AND claimed_uid IS NULL AND is_active = 1`
+      ).bind(uid, invitedEmail).run();
+
+      const invitation = await env.DB.prepare(
+        `SELECT name, phone_e164, invited_by, claimed_uid
+         FROM manager_operator_invites
+         WHERE lower(email) = ? AND is_active = 1`
+      ).bind(invitedEmail).first<{
+        name: string; phone_e164: string; invited_by: string; claimed_uid: string | null;
+      }>();
+
+      if (invitation?.claimed_uid === uid) {
+        await env.DB.prepare(
+          `UPDATE users SET name = ?, phone_e164 = ?, email = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           WHERE id = ?`
+        ).bind(invitation.name, invitation.phone_e164, invitedEmail, uid).run();
+        await env.DB.prepare(
+          `INSERT INTO user_roles (user_id, role, is_active, assigned_by)
+           SELECT ?, 'manager_operator', 1, invited_by
+           FROM manager_operator_invites
+           WHERE lower(email) = ? AND claimed_uid = ? AND is_active = 1
+           ON CONFLICT(user_id, role) DO UPDATE SET is_active = 1, assigned_by = excluded.assigned_by`
+        ).bind(uid, invitedEmail, uid).run();
+      }
+    }
 
     roleRows = await env.DB
       .prepare(
