@@ -5,6 +5,13 @@ workers_dev = true
 
 [vars]
 ENVIRONMENT = "staging"
+FIREBASE_PROJECT_ID = "nimo-staging"
+
+# Required secret (never commit the value to this file):
+# Set from cloudflare/worker with:
+#   npx wrangler secret put FIREBASE_WEB_API_KEY
+# Use the API key from the nimo-staging Firebase project's google-services.json.
+# Wrangler keeps this secret in the Worker environment across deployments.
 
 [triggers]
 crons = ["0 2 * * *"] # Daily at 02:00 UTC; seven-day retention is enforced by D1 timestamps.
