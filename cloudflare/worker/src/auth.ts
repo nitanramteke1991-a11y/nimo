@@ -160,6 +160,18 @@ export async function authenticate(
            WHERE lower(email) = ? AND claimed_uid = ? AND is_active = 1
            ON CONFLICT(user_id, role) DO UPDATE SET is_active = 1, assigned_by = excluded.assigned_by`
         ).bind(uid, invitedEmail, uid).run();
+        await env.DB.prepare(
+          `INSERT INTO audit_events (id, actor_user_id, action, entity_type, entity_id, details_json)
+           SELECT lower(hex(randomblob(16))), invited_by, 'role.invite.claimed', 'user', ?,
+                  json_object('role', 'manager_operator', 'email', ?)
+           FROM manager_operator_invites
+           WHERE lower(email) = ? AND claimed_uid = ? AND is_active = 1
+             AND NOT EXISTS (
+               SELECT 1 FROM audit_events
+               WHERE action = 'role.invite.claimed' AND entity_type = 'user'
+                 AND entity_id = ? AND details_json = json_object('role', 'manager_operator', 'email', ?)
+             )`
+        ).bind(uid, invitedEmail, invitedEmail, uid, uid, invitedEmail).run();
       }
     }
 
