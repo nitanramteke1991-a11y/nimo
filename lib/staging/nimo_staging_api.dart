@@ -107,6 +107,26 @@ class NimoStagingApi {
     return (data['roles'] as List).whereType<String>().toSet();
   }
 
+  Future<List<Map<String, dynamic>>> getManagerOperators() async {
+    final payload = await _request('GET', '/manager-operators');
+    final data = payload['data'];
+    if (data is! List) {
+      throw const NimoApiException('Manager/Operator यादी मिळाली नाही.');
+    }
+    return data
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<void> assignApplication(String applicationId, String managerOperatorId) async {
+    await _request(
+      'PUT',
+      '/applications/${Uri.encodeComponent(applicationId)}',
+      body: <String, dynamic>{'managerOperatorId': managerOperatorId},
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getApplications() async {
     final payload = await _request('GET', '/applications');
     final data = payload['data'];
