@@ -284,7 +284,6 @@ class _CustomerApplyScreenState extends State<CustomerApplyScreen> {
   void initState() {
     super.initState();
     for (var i = 0; i < _fields.length; i++) {
-      final field = _fields[i];
       _controllers['$i'] = TextEditingController();
     }
   }
