@@ -296,6 +296,37 @@ class NimoStagingApi {
     );
   }
 
+  Future<List<Map<String, dynamic>>> getCustomerCatalog(String kind) async {
+    if (!['services', 'categories'].contains(kind)) {
+      throw const NimoApiException('अवैध सेवा प्रकार.');
+    }
+    final payload = await _request('GET', '/catalog/$kind');
+    final data = payload['data'];
+    if (data is! List) throw const NimoApiException('सेवेची माहिती मिळाली नाही.');
+    return data.whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> createCustomerApplication({
+    required String serviceId,
+    required List<Map<String, dynamic>> formData,
+  }) async {
+    final payload = await _request(
+      'POST',
+      '/applications',
+      body: <String, dynamic>{
+        'serviceId': serviceId,
+        'formData': formData,
+      },
+    );
+    final data = payload['data'];
+    if (data is! Map) {
+      throw const NimoApiException('अर्ज तयार झाल्याची माहिती मिळाली नाही.');
+    }
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<List<Map<String, dynamic>>> getApplications() async {
     final payload = await _request('GET', '/applications');
     final data = payload['data'];

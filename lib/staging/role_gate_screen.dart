@@ -3,6 +3,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/material.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
 import 'package:nimo/staging/staging_dashboard.dart';
+import 'package:nimo/staging/customer_dashboard.dart';
 import 'package:nimo/screens/login/login_screen.dart';
 
 class NimoRoleGateScreen extends StatefulWidget {
@@ -17,7 +18,7 @@ class _NimoRoleGateScreenState extends State<NimoRoleGateScreen> {
   final NimoStagingApi _api = NimoStagingApi();
 
   bool get _configurationValid =>
-      nimoExpectedRole == 'admin' || nimoExpectedRole == 'manager_operator';
+      nimoExpectedRole == 'admin' || nimoExpectedRole == 'manager_operator' || nimoExpectedRole == 'customer';
 
   @override
   void initState() {
@@ -29,8 +30,8 @@ class _NimoRoleGateScreenState extends State<NimoRoleGateScreen> {
     if (nimoExpectedRole == 'admin') {
       return roles.contains('admin') || roles.contains('super_admin');
     }
-    return nimoExpectedRole == 'manager_operator' &&
-        roles.contains('manager_operator');
+    if (nimoExpectedRole == 'manager_operator') return roles.contains('manager_operator');
+    return nimoExpectedRole == 'customer' && roles.contains('customer');
   }
 
   Future<void> _signOut() async {
@@ -85,11 +86,14 @@ class _NimoRoleGateScreenState extends State<NimoRoleGateScreen> {
             title: 'प्रवेश नाकारला',
             message: nimoExpectedRole == 'admin'
                 ? 'या खात्याला Admin परवानगी नाही.'
-                : 'या खात्याला Manager/Operator परवानगी नाही.',
+                : nimoExpectedRole == 'customer'
+                    ? 'या खात्याला Customer प्रवेश उपलब्ध नाही.'
+                    : 'या खात्याला Manager/Operator परवानगी नाही.',
             actionLabel: 'लॉगआउट',
             onAction: _signOut,
           );
         }
+        if (nimoExpectedRole == 'customer') return CustomerDashboard(api: _api);
         return StagingDashboard(role: nimoExpectedRole, api: _api);
       },
     );

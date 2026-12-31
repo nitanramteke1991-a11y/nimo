@@ -10,6 +10,7 @@ import { createManagerOperatorInvite, listManagerOperatorInvites, ManagerOperato
 import { listCatalog, saveCatalogRecord, CatalogAccessError } from "./admin_catalog";
 import { uploadCatalogMedia, downloadCatalogMedia, CatalogMediaError } from "./catalog_media";
 import { listAdminContent, getAdminContent, saveAdminContent, AdminContentError } from "./admin_content";
+import { listCustomerCatalog, createCustomerApplication, CustomerCatalogError } from "./customer_catalog";
 
 export interface Env {
   DB?: D1Database;
@@ -297,6 +298,46 @@ const worker = {
           { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
           503
         );
+      }
+    }
+
+    const customerCatalogMatch = /^\/catalog\/(services|categories)$/.exec(pathname);
+    if (customerCatalogMatch && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try {
+        const data = await listCustomerCatalog(
+          env.DB, auth.identity!, customerCatalogMatch[1] as "services" | "categories"
+        );
+        return jsonResponse({ data });
+      } catch (error) {
+        if (error instanceof CustomerCatalogError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse({ error: { code: "CUSTOMER_CATALOG_ERROR", message: "Catalog request could not be completed" } }, 503);
+      }
+    }
+
+    if (request.method === "POST" && pathname === "/applications") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      const body = await readJsonBody(request);
+      if (!body || typeof body.serviceId !== "string" || !Array.isArray(body.formData)) {
+        return jsonResponse({ error: { code: "BAD_REQUEST", message: "serviceId and formData are required" } }, 400);
+      }
+      try {
+        const data = await createCustomerApplication(env.DB, auth.identity!, {
+          serviceId: body.serviceId,
+          formData: body.formData
+        });
+        return jsonResponse({ data }, 201);
+      } catch (error) {
+        if (error instanceof CustomerCatalogError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse({ error: { code: "APPLICATION_CREATE_FAILED", message: "Application could not be created" } }, 503);
       }
     }
 

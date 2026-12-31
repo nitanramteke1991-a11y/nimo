@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/nimo-staging-admin-manager-apps
+      - feat/nimo-customer-api-foundation
     paths:
       - "cloudflare/worker/**"
       - "cloudflare/d1/**"
@@ -11,6 +12,7 @@ on:
   pull_request:
     branches:
       - feature/cloudflare-data-migration
+      - feat/nimo-staging-foundation
     paths:
       - "cloudflare/worker/**"
       - "cloudflare/d1/**"
