@@ -11,7 +11,7 @@ function fakeDb(existing: boolean) {
     is_active: 1
   }] }));
   const prepare = vi.fn(() => ({
-    bind: vi.fn(() => ({ run, all }))
+    bind: vi.fn(() => ({ run, all, first: async () => null }))
   }));
   return { db: { prepare } as never, prepare, run, all };
 }
