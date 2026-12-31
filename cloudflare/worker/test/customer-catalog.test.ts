@@ -10,6 +10,7 @@ function makeDb(options: {
   rows?: Array<Record<string, unknown>>;
 } = {}) {
   const prepare = vi.fn((sql: string) => ({
+    all: async () => ({ results: options.rows ?? [] }),
     bind: (..._values: unknown[]) => ({
       all: async () => ({ results: options.rows ?? [] }),
       first: async () => sql.includes("FROM services")
