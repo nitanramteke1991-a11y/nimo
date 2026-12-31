@@ -1,0 +1,46 @@
+name: NiMo Staging role bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_role_bootstrap:
+        description: "Type STAGING-ROLE-BOOTSTRAP to seed only the three approved staging roles"
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - "cloudflare/d1/**"
+      - ".github/workflows/nimo-staging-role-bootstrap.yml"
+
+jobs:
+  test-staging-role-bootstrap:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test staging role bootstrap SQL guards and idempotency
+        run: python3 cloudflare/d1/tests/test_staging_role_bootstrap.py
+
+  apply-staging-roles:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_staging_role_bootstrap == 'STAGING-ROLE-BOOTSTRAP' && github.ref == 'refs/heads/feat/staging-role-bootstrap' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/worker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/staging-role-bootstrap
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run typecheck
+      - name: Test staging role bootstrap SQL
+        run: python3 ../d1/tests/test_staging_role_bootstrap.py
+      - name: Apply approved roles to staging D1 only
+        run: npx wrangler d1 execute nimo-staging-db --remote --file=../d1/0002_staging_role_bootstrap.sql
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
