@@ -6,6 +6,7 @@ import { createApplicationDocument, getApplicationDocument, listApplicationDocum
 import { cleanupExpiredApplicationDocuments } from "./retention";
 import { listNotifications, markNotificationRead, NotificationAccessError } from "./notifications";
 import { listManagerOperators, ManagerDirectoryAccessError } from "./manager_operators";
+import { listCatalog, saveCatalogRecord, CatalogAccessError } from "./admin_catalog";
 
 export interface Env {
   DB?: D1Database;
@@ -104,6 +105,50 @@ const worker = {
       return jsonResponse({
         data: { uid: auth.identity!.uid, roles: auth.identity!.roles }
       });
+    }
+
+    const catalogMatch = /^\\/admin\\/(services|categories)(?:\\/([^/]+))?$/.exec(pathname);
+    if (catalogMatch) {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) {
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
+      const kind = catalogMatch[1] as "services" | "categories";
+      try {
+        if (request.method === "GET" && !catalogMatch[2]) {
+          const data = await listCatalog(env.DB, auth.identity!, kind);
+          return jsonResponse({ data });
+        }
+        if (request.method === "PUT" && catalogMatch[2]) {
+          let recordId: string;
+          try { recordId = decodeURIComponent(catalogMatch[2]); }
+          catch {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid catalog record ID" } }, 400);
+          }
+          const body = await readJsonBody(request);
+          if (!body) {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "A JSON object is required" } }, 400);
+          }
+          const data = await saveCatalogRecord(env.DB, auth.identity!, kind, recordId, body);
+          return jsonResponse({ data });
+        }
+        return jsonResponse(
+          { error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed for catalog route" } },
+          405
+        );
+      } catch (error) {
+        if (error instanceof CatalogAccessError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse(
+          { error: { code: "CATALOG_SERVICE_ERROR", message: "Catalog request could not be completed" } },
+          503
+        );
+      }
     }
 
     if (request.method === "GET" && pathname === "/manager-operators") {
