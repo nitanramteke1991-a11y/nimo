@@ -8,6 +8,7 @@ import { listNotifications, markNotificationRead, NotificationAccessError } from
 import { listManagerOperators, ManagerDirectoryAccessError } from "./manager_operators";
 import { listCatalog, saveCatalogRecord, CatalogAccessError } from "./admin_catalog";
 import { uploadCatalogMedia, downloadCatalogMedia, CatalogMediaError } from "./catalog_media";
+import { listAdminContent, getAdminContent, saveAdminContent, AdminContentError } from "./admin_content";
 
 export interface Env {
   DB?: D1Database;
@@ -106,6 +107,37 @@ const worker = {
       return jsonResponse({
         data: { uid: auth.identity!.uid, roles: auth.identity!.roles }
       });
+    }
+
+    const adminContentMatch = /^\/admin\/content\/([a-zA-Z0-9_-]+)(?:\/([^/]+))?$/.exec(pathname);
+    if (adminContentMatch) {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      let recordId: string | undefined;
+      try { recordId = adminContentMatch[2] ? decodeURIComponent(adminContentMatch[2]) : undefined; }
+      catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid content record ID" } }, 400); }
+      try {
+        const collection = adminContentMatch[1];
+        if (request.method === "GET" && !recordId) {
+          const data = await listAdminContent(env.DB, auth.identity!, collection);
+          return jsonResponse({ data });
+        }
+        if (request.method === "GET" && recordId) {
+          const data = await getAdminContent(env.DB, auth.identity!, collection, recordId);
+          return data ? jsonResponse({ data }) : jsonResponse({ error: { code: "NOT_FOUND", message: "Content record not found" } }, 404);
+        }
+        if (request.method === "PUT" && recordId) {
+          const body = await readJsonBody(request);
+          if (!body) return jsonResponse({ error: { code: "BAD_REQUEST", message: "A JSON object is required" } }, 400);
+          const data = await saveAdminContent(env.DB, auth.identity!, collection, recordId, body);
+          return jsonResponse({ data });
+        }
+        return jsonResponse({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed for content route" } }, 405);
+      } catch (error) {
+        if (error instanceof AdminContentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "CONTENT_SERVICE_ERROR", message: "Content request could not be completed" } }, 503);
+      }
     }
 
     const catalogMediaMatch = /^\/admin\/(services|categories)\/([^/]+)\/media$/.exec(pathname);
