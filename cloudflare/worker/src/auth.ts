@@ -9,10 +9,53 @@ interface FirebaseLookupResponse {
   users?: Array<{ localId?: string }>;
 }
 
+interface FirebaseIdTokenClaims {
+  aud?: unknown;
+  iss?: unknown;
+  sub?: unknown;
+  exp?: unknown;
+  iat?: unknown;
+  auth_time?: unknown;
+}
+
 export class AuthServiceUnavailableError extends Error {
   constructor() {
     super("Authentication service is temporarily unavailable");
     this.name = "AuthServiceUnavailableError";
+  }
+}
+
+/**
+ * Firebase accounts:lookup validates the ID token with Identity Toolkit.
+ * Also bind the verified token claims to the configured Firebase project so
+ * a token from another Firebase project cannot be accepted by this Worker.
+ */
+function hasExpectedFirebaseClaims(
+  idToken: string,
+  projectId: string,
+  uid: string,
+  nowSeconds = Math.floor(Date.now() / 1000)
+): boolean {
+  const parts = idToken.split(".");
+  if (parts.length !== 3) return false;
+
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const claims = JSON.parse(atob(padded)) as FirebaseIdTokenClaims;
+    const exp = claims.exp;
+    const iat = claims.iat;
+    const authTime = claims.auth_time;
+
+    return claims.aud === projectId
+      && claims.iss === `https://securetoken.google.com/${projectId}`
+      && claims.sub === uid
+      && typeof exp === "number" && Number.isFinite(exp) && exp > nowSeconds
+      && typeof iat === "number" && Number.isFinite(iat) && iat <= nowSeconds + 300
+      && typeof authTime === "number" && Number.isFinite(authTime)
+      && authTime <= nowSeconds + 300;
+  } catch {
+    return false;
   }
 }
 
@@ -21,7 +64,7 @@ export async function authenticate(
   env: Env
 ): Promise<AuthContext | null> {
   const authorization = request.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
+  const match = /^Bearer\\s+([^\\s]+)$/i.exec(authorization);
   if (!match) return null;
 
   if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_WEB_API_KEY || !env.DB) {
@@ -61,7 +104,8 @@ export async function authenticate(
   }
 
   const uid = payload.users[0]?.localId;
-  if (typeof uid !== "string" || uid.length === 0) {
+  if (typeof uid !== "string" || uid.length === 0
+      || !hasExpectedFirebaseClaims(match[1], env.FIREBASE_PROJECT_ID, uid)) {
     return null;
   }
 
