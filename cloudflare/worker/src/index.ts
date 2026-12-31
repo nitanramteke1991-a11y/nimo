@@ -7,7 +7,7 @@ import { cleanupExpiredApplicationDocuments } from "./retention";
 import { listNotifications, markNotificationRead, NotificationAccessError } from "./notifications";
 import { listManagerOperators, ManagerDirectoryAccessError } from "./manager_operators";
 import { listCatalog, saveCatalogRecord, CatalogAccessError } from "./admin_catalog";
-import { uploadCatalogMedia, CatalogMediaError } from "./catalog_media";
+import { uploadCatalogMedia, downloadCatalogMedia, CatalogMediaError } from "./catalog_media";
 
 export interface Env {
   DB?: D1Database;
@@ -109,6 +109,30 @@ const worker = {
     }
 
     const catalogMediaMatch = /^\/admin\/(services|categories)\/([^/]+)\/media$/.exec(pathname);
+    if (catalogMediaMatch && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB || !env.DOCUMENTS) return jsonResponse({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: "Media service temporarily unavailable" } }, 503);
+      let recordId: string;
+      try { recordId = decodeURIComponent(catalogMediaMatch[2]); } catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid catalog record ID" } }, 400); }
+      const storageKey = url.searchParams.get("key") ?? "";
+      try {
+        const result = await downloadCatalogMedia(env.DB, env.DOCUMENTS, auth.identity!, catalogMediaMatch[1] as "services" | "categories", recordId, storageKey);
+        return new Response(result.object.body, {
+          status: 200,
+          headers: {
+            "content-type": result.contentType,
+            "content-disposition": `attachment; filename="${result.fileName}"`,
+            "cache-control": "private, no-store",
+            "x-content-type-options": "nosniff"
+          }
+        });
+      } catch (error) {
+        if (error instanceof CatalogMediaError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "MEDIA_DOWNLOAD_FAILED", message: "Media could not be retrieved" } }, 503);
+      }
+    }
+    if (catalogMediaMatch && request.method === "PUT") {
     if (catalogMediaMatch && request.method === "PUT") {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
