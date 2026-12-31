@@ -5,6 +5,7 @@ import { transitionApplicationStatus } from "./status";
 import { createApplicationDocument, getApplicationDocument, listApplicationDocuments, DocumentAccessError } from "./documents";
 import { cleanupExpiredApplicationDocuments } from "./retention";
 import { listNotifications, markNotificationRead, NotificationAccessError } from "./notifications";
+import { listManagerOperators, ManagerDirectoryAccessError } from "./manager_operators";
 
 export interface Env {
   DB?: D1Database;
@@ -103,6 +104,32 @@ const worker = {
       return jsonResponse({
         data: { uid: auth.identity!.uid, roles: auth.identity!.roles }
       });
+    }
+
+    if (request.method === "GET" && pathname === "/manager-operators") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) {
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
+      try {
+        const data = await listManagerOperators(env.DB, auth.identity!);
+        return jsonResponse({ data });
+      } catch (error) {
+        if (error instanceof ManagerDirectoryAccessError) {
+          return jsonResponse(
+            { error: { code: error.code, message: "Manager/Operator directory access denied" } },
+            error.status
+          );
+        }
+        return jsonResponse(
+          { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
+          503
+        );
+      }
     }
 
     if (request.method === "GET" && pathname === "/applications") {
