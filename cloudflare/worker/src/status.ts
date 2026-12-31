@@ -95,7 +95,10 @@ export async function transitionApplicationStatus(
            completion_marked_at = CASE WHEN ? = 1 THEN ? WHEN ? = 1 THEN NULL ELSE completion_marked_at END,
            documents_delete_after = CASE WHEN ? = 1 THEN ? WHEN ? = 1 THEN NULL ELSE documents_delete_after END
        WHERE id = ? AND status = ? AND manager_operator_id IS ?
-         AND (? = 0 OR NOT EXISTS (
+         AND (? = 0 OR EXISTS (
+           SELECT 1 FROM applications
+           WHERE id = ? AND documents_deleted_at IS NOT NULL
+         ) OR NOT EXISTS (
            SELECT 1 FROM application_documents
            WHERE application_id = ? AND is_deleted = 1
              AND document_kind != 'generated_output'
@@ -107,7 +110,7 @@ export async function transitionApplicationStatus(
       isCompletion ? 1 : 0, deleteAfter,
       isReopen ? 1 : 0,
       applicationId, application.status, application.manager_operator_id,
-      isReopen ? 1 : 0, applicationId
+      isReopen ? 1 : 0, applicationId, applicationId
     ),
     db.prepare(
       `INSERT INTO application_status_events
