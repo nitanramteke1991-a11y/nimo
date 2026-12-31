@@ -3,25 +3,19 @@ import worker from "../src/index";
 import { makeFirebaseTestToken } from "./firebase-token";
 
 function makeEnv(role: string) {
+  const directoryRows = [{
+    id: "manager-1",
+    name: "Manager One",
+    email: "manager@example.test",
+    phone_e164: "+910000000000"
+  }];
   const prepare = vi.fn((sql: string) => ({
+    all: async () => ({ results: directoryRows }),
     bind: (..._values: unknown[]) => ({
       run: async () => ({ success: true }),
-      all: async () => {
-        if (sql.includes("FROM user_roles") && sql.includes("INNER JOIN users")) {
-          return { results: [{ role }] };
-        }
-        if (sql.includes("FROM users") && sql.includes("INNER JOIN user_roles")) {
-          return {
-            results: [{
-              id: "manager-1",
-              name: "Manager One",
-              email: "manager@example.test",
-              phone_e164: "+910000000000"
-            }]
-          };
-        }
-        return { results: [] };
-      }
+      all: async () => sql.includes("FROM user_roles")
+        ? { results: [{ role }] }
+        : { results: [] }
     })
   }));
   return {
