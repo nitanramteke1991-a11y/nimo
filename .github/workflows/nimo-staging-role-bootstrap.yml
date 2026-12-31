@@ -7,10 +7,22 @@ on:
         description: "Type STAGING-ROLE-BOOTSTRAP to seed only the three approved staging roles"
         required: true
         type: string
+  pull_request:
+    paths:
+      - "cloudflare/d1/**"
+      - ".github/workflows/nimo-staging-role-bootstrap.yml"
 
 jobs:
-  seed-staging-roles:
-    if: ${{ inputs.confirm_staging_role_bootstrap == 'STAGING-ROLE-BOOTSTRAP' && github.ref == 'refs/heads/feat/staging-role-bootstrap' }}
+  test-staging-role-bootstrap:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test staging role bootstrap SQL guards and idempotency
+        run: python3 cloudflare/d1/tests/test_staging_role_bootstrap.py
+
+  apply-staging-roles:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_staging_role_bootstrap == 'STAGING-ROLE-BOOTSTRAP' && github.ref == 'refs/heads/feat/staging-role-bootstrap' }}
     runs-on: ubuntu-latest
     defaults:
       run:
