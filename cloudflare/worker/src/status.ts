@@ -98,7 +98,6 @@ export async function transitionApplicationStatus(
          AND (? = 0 OR NOT EXISTS (
            SELECT 1 FROM application_documents
            WHERE application_id = ? AND is_deleted = 1
-             AND deleted_at IS NULL
              AND document_kind != 'generated_output'
          ))`
     ).bind(
