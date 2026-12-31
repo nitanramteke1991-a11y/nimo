@@ -127,6 +127,34 @@ class NimoStagingApi {
     );
   }
 
+  Future<List<Map<String, dynamic>>> getCatalog(String kind) async {
+    if (!['services', 'categories'].contains(kind)) {
+      throw const NimoApiException('अवैध व्यवस्थापन प्रकार.');
+    }
+    final payload = await _request('GET', '/admin/$kind');
+    final data = payload['data'];
+    if (data is! List) throw const NimoApiException('माहिती मिळाली नाही.');
+    return data
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<void> saveCatalogRecord(
+    String kind,
+    String id,
+    Map<String, dynamic> record,
+  ) async {
+    if (!['services', 'categories'].contains(kind)) {
+      throw const NimoApiException('अवैध व्यवस्थापन प्रकार.');
+    }
+    await _request(
+      'PUT',
+      '/admin/$kind/${Uri.encodeComponent(id)}',
+      body: record,
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getApplications() async {
     final payload = await _request('GET', '/applications');
     final data = payload['data'];
