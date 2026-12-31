@@ -81,7 +81,7 @@ describe("Admin content routes", () => {
           authorization: `Bearer ${makeFirebaseTestToken("admin-1")}`,
           "content-type": "application/json"
         },
-        body: JSON.stringify({ payload: [] })
+        body: JSON.stringify([])
       }
     ), envFor("admin"));
     expect(malformed.status).toBe(400);
