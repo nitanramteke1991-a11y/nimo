@@ -1,0 +1,134 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+
+const String nimoExpectedRole = String.fromEnvironment('NIMO_EXPECTED_ROLE');
+const String nimoStagingApiBase = String.fromEnvironment(
+  'NIMO_API_BASE_URL',
+  defaultValue: 'https://nimo-staging-api.nitanramteke1991.workers.dev',
+);
+
+class NimoApiException implements Exception {
+  const NimoApiException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => message;
+}
+
+class NimoStagingApi {
+  NimoStagingApi({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+
+  Uri _uri(String path) {
+    final base = Uri.tryParse(nimoStagingApiBase);
+    if (base == null ||
+        base.scheme != 'https' ||
+        base.host != 'nimo-staging-api.nitanramteke1991.workers.dev') {
+      throw const NimoApiException('Staging API configuration is invalid.');
+    }
+    return base.replace(
+      path: '/api/v1$path',
+      query: null,
+      fragment: null,
+    );
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw const NimoApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    }
+
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const NimoApiException('लॉगिन टोकन उपलब्ध नाही.', statusCode: 401);
+    }
+
+    final uri = _uri(path);
+    final headers = <String, String>{
+      'authorization': 'Bearer $token',
+      'accept': 'application/json',
+      if (body != null) 'content-type': 'application/json',
+    };
+
+    late http.Response response;
+    try {
+      switch (method) {
+        case 'GET':
+          response = await _client.get(uri, headers: headers);
+          break;
+        case 'PUT':
+          response = await _client.put(uri, headers: headers, body: jsonEncode(body));
+          break;
+        case 'PATCH':
+          response = await _client.patch(uri, headers: headers, body: jsonEncode(body));
+          break;
+        default:
+          throw const NimoApiException('Unsupported API request.');
+      }
+    } catch (error) {
+      if (error is NimoApiException) rethrow;
+      throw const NimoApiException('सर्व्हरशी संपर्क होत नाही. इंटरनेट तपासा.');
+    }
+
+    Map<String, dynamic> payload;
+    try {
+      final decoded = jsonDecode(response.body);
+      payload = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } catch (_) {
+      throw const NimoApiException('सर्व्हरकडून चुकीचा प्रतिसाद मिळाला.');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = payload['error'];
+      final message = error is Map && error['message'] is String
+          ? error['message'] as String
+          : 'विनंती पूर्ण झाली नाही.';
+      throw NimoApiException(message, statusCode: response.statusCode);
+    }
+    return payload;
+  }
+
+  Future<Set<String>> getMyRoles() async {
+    final payload = await _request('GET', '/me');
+    final data = payload['data'];
+    if (data is! Map || data['roles'] is! List) {
+      throw const NimoApiException('भूमिकेची माहिती मिळाली नाही.');
+    }
+    return (data['roles'] as List).whereType<String>().toSet();
+  }
+
+  Future<List<Map<String, dynamic>>> getApplications() async {
+    final payload = await _request('GET', '/applications');
+    final data = payload['data'];
+    if (data is! List) {
+      throw const NimoApiException('अर्जांची माहिती मिळाली नाही.');
+    }
+    return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  Future<Map<String, dynamic>> getApplication(String id) async {
+    final payload = await _request('GET', '/applications/${Uri.encodeComponent(id)}');
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('अर्ज सापडला नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<void> updateStatus(String id, String status) async {
+    await _request(
+      'PATCH',
+      '/applications/${Uri.encodeComponent(id)}',
+      body: <String, dynamic>{'status': status},
+    );
+  }
+
+  void dispose() => _client.close();
+}
