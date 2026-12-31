@@ -33,9 +33,9 @@ def test_success_and_rerun_are_idempotent():
         "SELECT user_id, role, is_active FROM user_roles ORDER BY user_id"
     ).fetchall()
     assert roles == [
-        (ADMIN, "admin", 1),
-        (CUSTOMER, "customer", 1),
         (MANAGER, "manager_operator", 1),
+        (CUSTOMER, "customer", 1),
+        (ADMIN, "admin", 1),
     ]
     assert connection.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0] == 3
     assert connection.execute(
