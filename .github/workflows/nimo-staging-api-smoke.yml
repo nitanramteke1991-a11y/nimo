@@ -22,11 +22,12 @@ jobs:
           set -euo pipefail
           base="https://nimo-staging-api.nitanramteke1991.workers.dev"
           body="$(mktemp)"
-          trap 'rm -f "$body"' EXIT
-          status="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' "$base/api/v1/health")"
+          headers="$(mktemp)"
+          trap 'rm -f "$body" "$headers"' EXIT
+          status="$(curl --silent --show-error --dump-header "$headers" --output "$body" --write-out '%{http_code}' "$base/api/v1/health")"
           test "$status" = "200"
           jq -e '.data.status == "ok" and .data.environment == "staging"' "$body"
-          grep -qi '^cache-control:.*no-store' <(curl --silent --show-error --head "$base/api/v1/health" 2>/dev/null) || true
+          grep -qi '^cache-control:.*no-store' "$headers"
 
       - name: Verify protected endpoints reject anonymous requests
         shell: bash
