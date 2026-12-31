@@ -107,7 +107,7 @@ const worker = {
       });
     }
 
-    const catalogMatch = /^\\/admin\\/(services|categories)(?:\\/([^/]+))?$/.exec(pathname);
+    const catalogMatch = /^\/admin\/(services|categories)(?:\/([^/]+))?$/.exec(pathname);
     if (catalogMatch) {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
