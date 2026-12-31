@@ -301,7 +301,7 @@ const worker = {
       }
     }
 
-    const customerCatalogMatch = /^\\/catalog\\/(services|categories)$/.exec(pathname);
+    const customerCatalogMatch = /^\/catalog\/(services|categories)$/.exec(pathname);
     if (customerCatalogMatch && request.method === "GET") {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
