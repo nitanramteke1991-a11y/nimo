@@ -104,3 +104,56 @@ The legacy category model reads `categories` fields: document ID, `name`, `activ
 - Map `categories[0]` only to `category_id` when a single category relationship is needed; preserve the complete categories array in payload because a service may belong to multiple categories.
 - Do not convert `price`, `discountedPrice`, `distributorPrice`, or `retailerPrice` to paise until the currency unit and intended price semantics are confirmed. Retain original integer values unchanged in payload.
 - Any image/PDF references that point to Firebase Storage must be inspected and, where files are required, copied into private R2 before Staging uses them. Do not assume a URL remains accessible or safe.
+
+
+## Confirmed user document shape (sample from Firebase Console)
+
+Observed fields in a sample `users` document:
+
+- `conditionAccepted`: boolean
+- `createdAt`: Firestore timestamp
+- `deviceTokens`: array of push-notification tokens (sensitive; do not migrate or log as ordinary profile data; tokens should be refreshed by the user's new app installation)
+- `district`, `emailId`, `name`, `phoneNo`, `pincode`, `referralLink`: profile/contact fields
+- `isDeactivate`: boolean account-state flag
+- `wallet`: map containing `balance` (integer in sample)
+
+The sample contains personal information. No real customer values, phone numbers, email addresses, UIDs, or device-token values are recorded in this mapping document.
+
+## User migration rules
+
+- Preserve the source Firebase UID as `users.id`; keep the original profile object in `profile_json` with access restricted to authorized Staging roles.
+- Map `isDeactivate` to a reviewed account-state field; inactive legacy users must not gain access simply by signing in. Preserve the original flag in `profile_json`.
+- Do not migrate `deviceTokens`; require the new app to register fresh tokens after authenticated sign-in.
+- Do not import `wallet.balance` by itself. Reconcile it against the legacy `payments` and any wallet transaction records first; quarantine balances with no auditable ledger. Preserve the original value in a restricted migration payload only when retention is approved.
+- Do not use legacy profile fields or collection membership to grant Admin or Manager/Operator permissions. Staging role grants remain a separate, explicit provisioning step.
+
+## Admin app feature-parity requirement
+
+The new Staging Admin App is expected to reproduce the legacy Admin App's operational capabilities, not merely display migrated data. The audit must inventory every legacy Admin screen, menu item, action, form, filter, report, and permission from the legacy Admin source code and verify each against a working Staging API operation and an end-to-end test.
+
+Minimum functional areas to audit against the legacy implementation:
+
+- Dashboard and operational summaries
+- Application queue, application detail, assignment to the combined Manager/Operator role, status transitions, approval/rejection/completion, and document viewing/download
+- Customer/user search, profile view, activation/deactivation, and account support actions
+- Service and category create/edit/activate/deactivate, pricing fields, required-document definitions, input fields, multilingual content, images and PDF references
+- Banner categories, banners, news, news banners, home headings and app configuration/content settings
+- Payments, purchased plans, plans, wallet/ledger reconciliation, and financial summaries
+- Manager/Operator account and access administration, with role changes restricted to explicitly authorized Admin actions
+- Notifications, app ratings, profile questions, and other legacy operational collections
+- Search, filters, pagination, sorting, audit history, validation, loading/error/empty states, and confirmation dialogs
+
+This list is an audit checklist, not a claim that every item has already been implemented or that every listed action exists in the old Admin App. Confirm exact legacy behavior from source code before reproducing it. Every implemented feature must use Staging APIs, enforce server-side role checks, write an audit event for privileged mutations, and have a test. Destructive actions require explicit confirmation.
+
+## Admin feature-parity acceptance criteria
+
+1. Create a screen/action inventory from the actual legacy Admin source, marking each item as present, absent, or unclear; do not infer from collection names alone.
+2. For every legacy capability, document the Staging screen, API route, required role, data mapping, and test case.
+3. Migrate the corresponding legacy content/data with stable source IDs, preserving historical values and relationships.
+4. Verify Admin can perform each allowed action in Staging and cannot perform Manager/Operator-only or unauthorized actions.
+5. Verify document access is private and scoped to the application and authorized role; retain the existing rule to delete uploaded application files 7 days after Admin marks an application Completed, while retaining required metadata/status records.
+6. Complete mobile-device end-to-end tests before any Production release. No Production deployment is authorized by this parity request.
+
+## Remaining evidence needed for a complete legacy Admin audit
+
+The currently inspected repository evidence includes legacy providers/models and the migration mapping, but not a complete verified inventory of all legacy Admin screens and actions. The old Admin screen source files and any remote configuration/Cloud Functions that implement Admin actions must be inspected before declaring feature parity complete. The observed Firestore collection list and sample documents are not sufficient to prove the exact Admin UI behavior.
