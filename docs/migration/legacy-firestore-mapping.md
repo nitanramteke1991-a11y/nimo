@@ -157,3 +157,25 @@ This list is an audit checklist, not a claim that every item has already been im
 ## Remaining evidence needed for a complete legacy Admin audit
 
 The currently inspected repository evidence includes legacy providers/models and the migration mapping, but not a complete verified inventory of all legacy Admin screens and actions. The old Admin screen source files and any remote configuration/Cloud Functions that implement Admin actions must be inspected before declaring feature parity complete. The observed Firestore collection list and sample documents are not sufficient to prove the exact Admin UI behavior.
+
+
+## Repository source audit: Admin feature inventory status (2026-12-31)
+
+Inspected the `lib/` tree on branch `feat/nimo-staging-admin-manager-apps` (106 paths) and the following source files:
+
+- `lib/main.dart`: initializes the legacy app with customer-facing providers (`LocalProvider`, `UserAuth`, `Categories`, `Services`, `Banners`, `UserProv`, `Applications`) and starts at `MySplashScreen`. This is not evidence of the complete Admin app entry point.
+- `lib/screens/news/news_screen_admin.dart`: a concrete legacy Admin-only screen exists for editing news banner titles, YouTube/image banners, image carousel entries, and news items. It reads/writes `newsBanners/youtubeVideos` and `news`; image uploads use Firebase Storage. This screen must be reimplemented against the private Staging R2/API rather than retaining public legacy Storage URLs.
+- `lib/staging/staging_dashboard.dart`: current Staging dashboard lists applications and offers status changes. Its detail screen explicitly says document viewing/download is not yet included. It does not yet demonstrate feature parity with the full legacy Admin App.
+- `lib/staging/role_gate_screen.dart`: role-gated entry checks Admin or combined Manager/Operator role before opening the dashboard.
+- `lib/staging/nimo_staging_api.dart`: current app API client exposes role lookup, application list/detail, and application status update methods in the inspected version.
+
+The repository's `lib/screens/` tree includes application, category, news, payment, plans, profile, services, wallet and customer flows, but it does not contain a separately identifiable complete legacy Admin application/dashboard or its full navigation/menu/action source. The second connected repository, `nimo-online-services`, contains only a static website (README, HTML, CSS, JavaScript and SVG assets), not an Admin Flutter source project.
+
+### Verified parity gaps from available code
+
+- Full legacy Admin navigation/menu and its complete screen inventory: not present in the inspected source.
+- Legacy News Admin behavior: evidenced by `news_screen_admin.dart`; Staging replacement not yet verified.
+- Staging application list/detail/status workflow: present in source, but full document view/download is explicitly absent from the detail UI.
+- Staging Admin customer/service/category/banner/payment/plan/wallet/settings management screens: not evidenced by the inspected Staging dashboard/API client.
+
+Do not mark these features complete based only on collection names or the existence of a data table. Before claiming full parity, locate the original Admin Flutter project/source or reconstruct only the behaviors that can be confirmed from the legacy Admin APK/screens and trusted backend logic. Do not create guessed destructive actions or expose legacy customer data.
