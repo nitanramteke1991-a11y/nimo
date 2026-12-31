@@ -1,4 +1,4 @@
-name: NiMo Staging Admin and Manager APKs
+name: NiMo Staging Admin, Manager and Customer APKs
 # Pushes to the staging feature branch automatically run this workflow.
 # Build trigger refresh: dependency compatibility fix for Dart 3.5.
 
@@ -6,9 +6,11 @@ on:
   push:
     branches:
       - feat/nimo-staging-admin-manager-apps
+      - feat/nimo-customer-api-foundation
   pull_request:
     branches:
       - feature/cloudflare-data-migration
+      - feat/nimo-staging-foundation
     paths:
       - "lib/**"
       - "android/**"
@@ -71,6 +73,24 @@ jobs:
             --dart-define=NIMO_FIREBASE_APP_ID=1:1098603431564:android:5d4cc3b5fcfbdb11235da9 \
             --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
 
+      - name: Build Customer staging debug APK when Firebase app is registered
+        shell: bash
+        run: |
+          CUSTOMER_CONFIG="android/app/src/customer/google-services.json"
+          if [ ! -f "$CUSTOMER_CONFIG" ]; then
+            echo "::notice::Customer APK skipped: register com.nimo.customer in nimo-staging and add android/app/src/customer/google-services.json."
+            exit 0
+          fi
+          CUSTOMER_APP_ID="$(jq -r '.client[] | select(.client_info.android_client_info.package_name == "com.nimo.customer") | .client_info.mobilesdk_app_id' "$CUSTOMER_CONFIG" | head -n 1)"
+          if [ -z "$CUSTOMER_APP_ID" ] || [ "$CUSTOMER_APP_ID" = "null" ]; then
+            echo "::error::Customer Firebase config has no matching com.nimo.customer app."
+            exit 1
+          fi
+          flutter build apk --debug --flavor customer --build-name=1.0.30 --build-number=30 \
+            --dart-define=NIMO_EXPECTED_ROLE=customer \
+            --dart-define=NIMO_FIREBASE_APP_ID="$CUSTOMER_APP_ID" \
+            --dart-define=NIMO_API_BASE_URL=https://nimo-staging-api.nitanramteke1991.workers.dev
+
       - name: Report staging debug signing fingerprints
         run: |
           cd android
@@ -82,6 +102,15 @@ jobs:
         with:
           name: NiMo-Admin-Staging-Debug-APK
           path: build/app/outputs/flutter-apk/app-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Customer staging APK
+        if: hashFiles('build/app/outputs/flutter-apk/app-customer-debug.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiMo-Customer-Staging-Debug-APK
+          path: build/app/outputs/flutter-apk/app-customer-debug.apk
           if-no-files-found: error
           retention-days: 14
 
