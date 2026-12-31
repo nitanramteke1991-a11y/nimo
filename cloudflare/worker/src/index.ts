@@ -6,6 +6,7 @@ import { createApplicationDocument, getApplicationDocument, listApplicationDocum
 import { cleanupExpiredApplicationDocuments } from "./retention";
 import { listNotifications, markNotificationRead, NotificationAccessError } from "./notifications";
 import { listManagerOperators, ManagerDirectoryAccessError } from "./manager_operators";
+import { createManagerOperatorInvite, listManagerOperatorInvites, ManagerOperatorInviteError } from "./manager_invites";
 import { listCatalog, saveCatalogRecord, CatalogAccessError } from "./admin_catalog";
 import { uploadCatalogMedia, downloadCatalogMedia, CatalogMediaError } from "./catalog_media";
 import { listAdminContent, getAdminContent, saveAdminContent, AdminContentError } from "./admin_content";
@@ -242,6 +243,34 @@ const worker = {
           { error: { code: "CATALOG_SERVICE_ERROR", message: "Catalog request could not be completed" } },
           503
         );
+      }
+    }
+
+    if (pathname === "/admin/manager-operators") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try {
+        if (request.method === "GET") {
+          const data = await listManagerOperatorInvites(env.DB, auth.identity!);
+          return jsonResponse({ data });
+        }
+        if (request.method === "POST") {
+          const body = await readJsonBody(request);
+          if (!body || typeof body.name !== "string" || typeof body.phone !== "string" || typeof body.email !== "string") {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "नाव, मोबाईल नंबर आणि Gmail ID आवश्यक आहेत." } }, 400);
+          }
+          const data = await createManagerOperatorInvite(env.DB, auth.identity!, {
+            name: body.name, phone: body.phone, email: body.email
+          });
+          return jsonResponse({ data }, 201);
+        }
+        return jsonResponse({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed" } }, 405);
+      } catch (error) {
+        if (error instanceof ManagerOperatorInviteError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse({ error: { code: "MANAGER_DIRECTORY_ERROR", message: "Manager/Operator माहिती सेव्ह करता आली नाही." } }, 503);
       }
     }
 
