@@ -69,6 +69,7 @@ describe("application status transitions", () => {
     const updateStatement = batch.mock.calls[0][0][0] as { sql: string; values: unknown[] };
     expect(updateStatement.sql).toContain("NOT EXISTS");
     expect(updateStatement.sql).toContain("document_kind != 'generated_output'");
+    expect(updateStatement.sql).toContain("documents_deleted_at IS NOT NULL");
     expect(updateStatement.values).toContain(1);
   });
 
