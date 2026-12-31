@@ -78,7 +78,6 @@ export async function cleanupExpiredApplicationDocuments(
       ).bind(item.id, now).first<DueApplicationRow>();
       if (!stillDue) break;
 
-      let newlyClaimed = false;
       if (doc.is_deleted === 0) {
         // This conditional D1 update is the serialization point against Admin reopen.
         const claim = await db.prepare(
@@ -95,7 +94,6 @@ export async function cleanupExpiredApplicationDocuments(
              )`
         ).bind(doc.id, item.id, item.id, now).run();
         if ((claim.meta?.changes ?? 0) !== 1) continue;
-        newlyClaimed = true;
       } else if (doc.is_deleted !== 1 || doc.deleted_at !== null) {
         continue;
       }
@@ -104,28 +102,29 @@ export async function cleanupExpiredApplicationDocuments(
       // and blocks reopening; the next scheduled run retries this idempotent delete.
       await bucket.delete(doc.r2_object_key);
       const deletedAt = new Date().toISOString();
-      const finalize = await db.prepare(
-        `UPDATE application_documents
-         SET deleted_at = ?
-         WHERE id = ? AND application_id = ? AND is_deleted = 1
-           AND deleted_at IS NULL
-           AND document_kind != 'generated_output'`
-      ).bind(deletedAt, doc.id, item.id).run();
-
-      if ((finalize.meta?.changes ?? 0) === 1) {
-        result.documentsDeleted += 1;
-        if (newlyClaimed) {
-          await db.prepare(
-            `INSERT INTO audit_events
-             (id, actor_user_id, action, entity_type, entity_id, details_json, created_at)
-             VALUES (?, NULL, 'application.document_auto_deleted', 'application', ?, ?, ?)`
-          ).bind(
-            crypto.randomUUID(), item.id,
-            JSON.stringify({ documentId: doc.id, reason: "completed_retention_period" }),
-            deletedAt
-          ).run();
-        }
-      }
+      const finalized = await db.batch([
+        db.prepare(
+          `UPDATE application_documents
+           SET deleted_at = ?
+           WHERE id = ? AND application_id = ? AND is_deleted = 1
+             AND deleted_at IS NULL
+             AND document_kind != 'generated_output'`
+        ).bind(deletedAt, doc.id, item.id),
+        db.prepare(
+          `INSERT INTO audit_events
+           (id, actor_user_id, action, entity_type, entity_id, details_json, created_at)
+           SELECT ?, NULL, 'application.document_auto_deleted', 'application', ?, ?, ?
+           WHERE EXISTS (
+             SELECT 1 FROM application_documents
+             WHERE id = ? AND application_id = ? AND is_deleted = 1 AND deleted_at = ?
+           )`
+        ).bind(
+          crypto.randomUUID(), item.id,
+          JSON.stringify({ documentId: doc.id, reason: "completed_retention_period" }),
+          deletedAt, doc.id, item.id, deletedAt
+        )
+      ]);
+      if ((finalized[0]?.meta?.changes ?? 0) === 1) result.documentsDeleted += 1;
     }
 
     const remaining = await db.prepare(
