@@ -4,7 +4,7 @@ name: NiMo Staging Admin and Manager APKs
 on:
   push:
     branches:
-      - feat/nimo-google-signin-staging
+      - feat/nimo-staging-admin-manager-apps
   pull_request:
     branches:
       - feature/cloudflare-data-migration
