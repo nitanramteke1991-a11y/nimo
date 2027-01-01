@@ -263,7 +263,7 @@ class NimoStagingApi {
   }
 
   Future<List<Map<String, dynamic>>> getAdminContent(String collection) async {
-    const allowed = ['news', 'newsBanners', 'banners', 'bannerCategories', 'homeHeading', 'app_config'];
+    const allowed = ['news', 'newsBanners', 'banners', 'bannerCategories', 'homeHeading', 'app_config', 'homeSections', 'liveChannels', 'governmentResolutions', 'offlineForms', 'shortVideos', 'officialWebsites', 'subscriptionPlans', 'supportPages', 'referralSettings'];
     if (!allowed.contains(collection)) {
       throw const NimoApiException('अवैध Content प्रकार.');
     }
@@ -274,7 +274,7 @@ class NimoStagingApi {
   }
 
   Future<Map<String, dynamic>> getAdminContentRecord(String collection, String id) async {
-    const allowed = ['news', 'newsBanners', 'banners', 'bannerCategories', 'homeHeading', 'app_config'];
+    const allowed = ['news', 'newsBanners', 'banners', 'bannerCategories', 'homeHeading', 'app_config', 'homeSections', 'liveChannels', 'governmentResolutions', 'offlineForms', 'shortVideos', 'officialWebsites', 'subscriptionPlans', 'supportPages', 'referralSettings'];
     if (!allowed.contains(collection)) {
       throw const NimoApiException('अवैध Content प्रकार.');
     }
@@ -285,7 +285,7 @@ class NimoStagingApi {
   }
 
   Future<void> saveAdminContent(String collection, String id, Map<String, dynamic> payload) async {
-    const allowed = ['news', 'newsBanners', 'banners', 'bannerCategories', 'homeHeading', 'app_config'];
+    const allowed = ['news', 'newsBanners', 'banners', 'bannerCategories', 'homeHeading', 'app_config', 'homeSections', 'liveChannels', 'governmentResolutions', 'offlineForms', 'shortVideos', 'officialWebsites', 'subscriptionPlans', 'supportPages', 'referralSettings'];
     if (!allowed.contains(collection)) {
       throw const NimoApiException('अवैध Content प्रकार.');
     }
@@ -294,6 +294,22 @@ class NimoStagingApi {
       '/admin/content/$collection/${Uri.encodeComponent(id)}',
       body: <String, dynamic>{'payload': payload},
     );
+  }
+
+  Future<List<Map<String, dynamic>>> getCustomerContent(String collection) async {
+    const allowed = [
+      'homeSections', 'banners', 'news', 'newsBanners', 'liveChannels',
+      'governmentResolutions', 'offlineForms', 'shortVideos', 'officialWebsites',
+      'homeHeading', 'bannerCategories', 'app_config', 'subscriptionPlans',
+      'supportPages', 'referralSettings'
+    ];
+    if (!allowed.contains(collection)) {
+      throw const NimoApiException('अवैध Content प्रकार.');
+    }
+    final payload = await _request('GET', '/content/$collection');
+    final data = payload['data'];
+    if (data is! List) throw const NimoApiException('माहिती मिळाली नाही.');
+    return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
   Future<List<Map<String, dynamic>>> getCustomerCatalog(String kind) async {
