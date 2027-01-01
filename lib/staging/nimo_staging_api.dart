@@ -312,6 +312,87 @@ class NimoStagingApi {
     return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
+  Future<Map<String, dynamic>> uploadCustomerContentPdf(
+    String collection,
+    String recordId,
+    Uint8List bytes,
+    String fileName,
+  ) async {
+    if (!['governmentResolutions', 'offlineForms'].contains(collection)) {
+      throw const NimoApiException('अवैध PDF प्रकार.');
+    }
+    if (bytes.length < 5 || bytes.length > 15 * 1024 * 1024) {
+      throw const NimoApiException('PDF फाईल 15 MB पेक्षा लहान असावी.');
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw const NimoApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw const NimoApiException('लॉगिन टोकन उपलब्ध नाही.', statusCode: 401);
+    late http.Response response;
+    try {
+      response = await _client.put(
+        _uri('/admin/content/$collection/${Uri.encodeComponent(recordId)}/pdf'),
+        headers: {
+          'authorization': 'Bearer $token',
+          'content-type': 'application/pdf',
+          'content-length': bytes.length.toString(),
+          'x-file-name': fileName,
+          'accept': 'application/json',
+        },
+        body: bytes,
+      );
+    } catch (_) {
+      throw const NimoApiException('PDF अपलोड करताना सर्व्हरशी संपर्क झाला नाही.');
+    }
+    Map<String, dynamic> payload;
+    try {
+      final decoded = jsonDecode(response.body);
+      payload = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } catch (_) {
+      throw const NimoApiException('सर्व्हरकडून चुकीचा प्रतिसाद मिळाला.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = payload['error'];
+      final message = error is Map && error['message'] is String ? error['message'] as String : 'PDF अपलोड झाली नाही.';
+      throw NimoApiException(message, statusCode: response.statusCode);
+    }
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('अपलोडची माहिती मिळाली नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Uint8List> downloadCustomerContentPdf(String collection, String recordId) async {
+    if (!['governmentResolutions', 'offlineForms'].contains(collection)) {
+      throw const NimoApiException('अवैध PDF प्रकार.');
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw const NimoApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw const NimoApiException('लॉगिन टोकन उपलब्ध नाही.', statusCode: 401);
+    late http.Response response;
+    try {
+      response = await _client.get(
+        _uri('/content/$collection/${Uri.encodeComponent(recordId)}/pdf'),
+        headers: {'authorization': 'Bearer $token', 'accept': 'application/pdf'},
+      );
+    } catch (_) {
+      throw const NimoApiException('PDF डाउनलोड करताना सर्व्हरशी संपर्क झाला नाही.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'PDF उपलब्ध नाही.';
+      try {
+        final decoded = jsonDecode(response.body);
+        final error = decoded is Map ? decoded['error'] : null;
+        if (error is Map && error['message'] is String) message = error['message'] as String;
+      } catch (_) {}
+      throw NimoApiException(message, statusCode: response.statusCode);
+    }
+    if (response.bodyBytes.length < 5 || String.fromCharCodes(response.bodyBytes.take(5)) != '%PDF-') {
+      throw const NimoApiException('सर्व्हरकडून वैध PDF मिळाली नाही.');
+    }
+    return response.bodyBytes;
+  }
+
   Future<List<Map<String, dynamic>>> getCustomerCatalog(String kind) async {
     if (!['services', 'categories'].contains(kind)) {
       throw const NimoApiException('अवैध सेवा प्रकार.');
