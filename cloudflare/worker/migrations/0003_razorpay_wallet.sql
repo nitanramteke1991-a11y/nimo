@@ -32,3 +32,7 @@ CREATE TABLE IF NOT EXISTS wallet_transactions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_wallet_transactions_customer_created ON wallet_transactions(customer_id,created_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_wallet_one_application_debit
+  ON wallet_transactions(customer_id, reference_id)
+  WHERE kind = 'debit' AND reference_id IS NOT NULL;
