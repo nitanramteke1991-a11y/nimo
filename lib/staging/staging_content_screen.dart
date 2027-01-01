@@ -249,6 +249,7 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
                   children: [
                     TextFormField(
                       controller: id,
+                      enabled: record == null,
                       decoration: const InputDecoration(labelText: 'Record ID *'),
                       validator: (value) {
                         final text = value?.trim() ?? '';
