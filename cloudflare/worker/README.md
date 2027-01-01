@@ -16,6 +16,10 @@ This API is isolated from the production website, legacy API host and installed 
 | GET | `/api/v1/applications/:id/documents` | Safe document metadata list; never exposes R2 object keys |
 | GET | `/api/v1/applications/:id/documents/:documentId` | Authenticated document download streamed from private R2 |\n| GET | `/api/v1/subscriptions/me` | Customer-only current subscription and safe payment history |
 | POST | `/api/v1/subscriptions/free-activate` | Activate a published, visible zero-price plan only; paid plans are rejected |
+| POST | `/api/v1/payments/order` | Create a server-priced Razorpay order for an application, paid plan or wallet top-up |
+| POST | `/api/v1/webhooks/razorpay` | Verify Razorpay webhook HMAC and apply captured payment exactly once |
+| GET | `/api/v1/wallet/me` | Customer-only wallet balance and transaction history |
+| POST | `/api/v1/wallet/pay-application` | Pay an owned application's configured service fee from wallet balance |
 | GET | `/api/v1/notifications` | List only the signed-in user's in-app notifications |\n| PATCH | `/api/v1/notifications/:id/read` | Mark a notification read only for its recipient |
 
 ## Roles and document permissions
@@ -53,8 +57,18 @@ This API is isolated from the production website, legacy API host and installed 
 - The migration creates `customer_subscriptions` and `subscription_payment_events`; it does not alter the existing application `payments` table.
 - Customers can read only their own active subscription and payment history. The API never accepts a client-supplied customer UID.
 - A published, visible plan with a numeric price of exactly zero can be activated through the free-plan endpoint. Paid plans are rejected with `PAYMENT_REQUIRED`.
-- The API does not currently create paid checkouts or write captured payment events. A paid subscription must not be activated until a chosen provider's signed webhook has verified the captured amount, currency, order, customer and idempotency key. No gateway/provider has been configured for this project yet.
+- Paid subscription checkout is initiated through Razorpay Orders. Activation is performed only by the signed captured-payment webhook after matching the stored order, amount and currency.
 - Wallet balances and transactions are separate and are not represented by the subscription ledger.
+
+## Unified Razorpay and wallet ledger
+
+- All new staging payment intents use the existing Razorpay account. The Worker creates Orders with server-held credentials; the mobile app receives only the public Key ID and server-created Order ID.
+- Configure Worker secrets (never commit values): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`. Configure the Razorpay webhook URL as `https://<staging-worker-host>/api/v1/webhooks/razorpay` and subscribe to `payment.captured`.
+- Apply `migrations/0003_razorpay_wallet.sql` only to the dedicated staging D1 database after checking the selected database.
+- Supported order intents: application fee (read from the current service's D1 `price_paise` / `discounted_price_paise`), paid subscription plan (server-read published plan price), and wallet top-up (₹10–₹10,000 per top-up).
+- Wallet balance is held in paise in a dedicated ledger, separate from subscription/payment history. Wallet payment for an owned application debits the wallet and marks the application paid in the same D1 batch.
+- Only a valid Razorpay `payment.captured` webhook can mark an order captured, credit a wallet, activate a paid subscription, or mark an application paid. The Flutter success callback is not proof of payment.
+- Refund processing, wallet debit for non-application purchases, and the Admin finance/refund dashboard are not included in this increment.
 
 ## Current limitations
 
@@ -62,7 +76,7 @@ This API is isolated from the production website, legacy API host and installed 
 - The staging D1 database ID is configured in `wrangler.toml` as binding `DB`. On 2026-12-30, the user applied the starter schema in the Cloudflare Console and verified the 11 application tables (`users`, `user_roles`, `services`, `categories`, `applications`, `application_documents`, `application_status_events`, `payments`, `notifications`, `audit_events`, `legacy_content`) in `nimo-staging-db`.
 - No Worker has been deployed. Wrangler dry-run only bundles and validates code.
 - No customer/Admin/Manager APK has been connected to these endpoints.
-- No payment webhook or FCM push integration exists yet. The in-app notification read/list API is implemented, but notification creation from status changes and admin broadcast are not implemented yet. Scheduled seven-day source-document cleanup is implemented in code but not deployed or exercised against a real Cloudflare staging database/bucket.
+- Razorpay checkout and captured-payment webhook code is present on this feature branch, but gateway secrets/webhook settings are not configured and the Worker is not deployed. No live or test transaction has been run. Scheduled seven-day source-document cleanup is implemented in code but not deployed or exercised against a real Cloudflare staging database/bucket.
 - Legacy API, Firebase data, APKs, production website and DNS remain unchanged.
 
 ## Staging setup — next steps
