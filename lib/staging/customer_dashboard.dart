@@ -84,6 +84,18 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     )));
   }
 
+  Future<void> _openWallet() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => const CustomerWalletScreen(),
+    ));
+  }
+
+  Future<void> _openSubscription() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CustomerSubscriptionScreen(api: widget.api, language: _language),
+    ));
+  }
+
   Future<void> _logout() async {
     await GoogleSignIn().signOut();
     await FirebaseAuth.instance.signOut();
@@ -125,10 +137,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             tooltip: 'प्रोफाइल',
             onSelected: (value) {
               if (value == 'applications') _openApplications();
+              if (value == 'wallet') _openWallet();
+              if (value == 'subscription') _openSubscription();
               if (value == 'logout') _logout();
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'applications', child: ListTile(leading: Icon(Icons.description_outlined), title: Text('माझे अर्ज'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'wallet', child: ListTile(leading: Icon(Icons.account_balance_wallet_outlined), title: Text('My Wallet'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'subscription', child: ListTile(leading: Icon(Icons.workspace_premium_outlined), title: Text('My Subscription'), contentPadding: EdgeInsets.zero)),
               PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout), title: Text('लॉगआउट'), contentPadding: EdgeInsets.zero)),
             ],
           ),
@@ -463,11 +479,9 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   );
 
   Widget _walletAndSubscriptionShortcuts() => Row(children: [
-    Expanded(child: Card(child: ListTile(leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFE91E63)), title: const Text('My Wallet'), subtitle: const Text('वॉलेट'), onTap: () => _showComingSoon('My Wallet')))),
-    Expanded(child: Card(child: ListTile(leading: const Icon(Icons.workspace_premium_outlined, color: Color(0xFFE91E63)), title: const Text('My Subscription'), subtitle: const Text('सदस्यत्व योजना'), onTap: () => _showComingSoon('My Subscription')))),
+    Expanded(child: Card(child: ListTile(leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFE91E63)), title: const Text('My Wallet'), subtitle: const Text('वॉलेट'), onTap: _openWallet))),
+    Expanded(child: Card(child: ListTile(leading: const Icon(Icons.workspace_premium_outlined, color: Color(0xFFE91E63)), title: const Text('My Subscription'), subtitle: const Text('सदस्यत्व योजना'), onTap: _openSubscription))),
   ]);
-
-  void _showComingSoon(String feature) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$feature सुविधा पुढील टप्प्यात जोडली जाईल.')));
 
   Widget _servicePreview() => FutureBuilder<List<Map<String, dynamic>>>(
     future: _services,
@@ -710,6 +724,160 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   Widget _emptyCard(String message) => Card(
     child: Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(message))),
   );
+}
+
+class CustomerWalletScreen extends StatelessWidget {
+  const CustomerWalletScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('My Wallet'),
+      backgroundColor: const Color(0xFFE91E63),
+      foregroundColor: Colors.white,
+    ),
+    body: ListView(
+      padding: const EdgeInsets.all(18),
+      children: const [
+        Card(
+          child: Padding(
+            padding: EdgeInsets.all(18),
+            child: Column(
+              children: [
+                Icon(Icons.account_balance_wallet_outlined, size: 48, color: Color(0xFFE91E63)),
+                SizedBox(height: 12),
+                Text('वॉलेट सेवा अद्याप सुरू केलेली नाही.', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                SizedBox(height: 8),
+                Text(
+                  'सध्या येथे कोणतीही रक्कम जमा किंवा खर्च दाखवली जात नाही. अधिकृत पेमेंट व परतावा व्यवस्था सुरू झाल्यानंतरच वॉलेट व्यवहार उपलब्ध होतील.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(height: 12),
+        Text('Subscription चे पेमेंट आणि Wallet व्यवहार स्वतंत्र ठेवले जातील.'),
+      ],
+    ),
+  );
+}
+
+class CustomerSubscriptionScreen extends StatefulWidget {
+  const CustomerSubscriptionScreen({required this.api, required this.language, super.key});
+  final NimoStagingApi api;
+  final String language;
+
+  @override
+  State<CustomerSubscriptionScreen> createState() => _CustomerSubscriptionScreenState();
+}
+
+class _CustomerSubscriptionScreenState extends State<CustomerSubscriptionScreen> {
+  late Future<List<Map<String, dynamic>>> _plans;
+
+  @override
+  void initState() {
+    super.initState();
+    _plans = widget.api.getCustomerContent('subscriptionPlans');
+  }
+
+  String _localized(Map<String, dynamic> payload, String key) =>
+      customerContentText(payload, key, widget.language);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('My Subscription'),
+      backgroundColor: const Color(0xFFE91E63),
+      foregroundColor: Colors.white,
+    ),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: _plans,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Subscription Plans लोड झाले नाहीत.'),
+              TextButton(onPressed: () => setState(() => _plans = widget.api.getCustomerContent('subscriptionPlans')), child: const Text('पुन्हा प्रयत्न करा')),
+            ]),
+          ));
+        }
+        final plans = (snapshot.data ?? []).where((record) {
+          final raw = record['payload'];
+          if (raw is! Map) return false;
+          final payload = Map<String, dynamic>.from(raw);
+          return payload['isPublished'] == true &&
+              payload['isVisible'] != false &&
+              payload['visible'] != false &&
+              payload['isActive'] != false;
+        }).toList();
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: Text(
+                  'तुमचा सध्याचा सक्रिय प्लॅन आणि पेमेंट इतिहास दाखवण्यासाठी सुरक्षित सदस्यत्व/पेमेंट सेवा जोडणे आवश्यक आहे. तोपर्यंत येथे फक्त प्रकाशित प्लॅन्सची माहिती दाखवली जाते.',
+                ),
+              ),
+            ),
+            if (plans.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('सध्या कोणतेही प्रकाशित Subscription Plan उपलब्ध नाहीत.', textAlign: TextAlign.center),
+              ),
+            for (final record in plans) _planCard(Map<String, dynamic>.from(record['payload'] as Map)),
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget _planCard(Map<String, dynamic> payload) {
+    final title = _localized(payload, 'title').isNotEmpty
+        ? _localized(payload, 'title')
+        : _localized(payload, 'name').isNotEmpty
+            ? _localized(payload, 'name')
+            : 'Subscription Plan';
+    final description = _localized(payload, 'description');
+    final benefits = payload['benefits'];
+    final validity = payload['validityDays'] ?? payload['validity'] ?? payload['durationDays'];
+    final price = payload['price'] ?? payload['amount'];
+    final benefitItems = benefits is List
+        ? benefits.map((item) => item.toString()).where((item) => item.isNotEmpty).toList()
+        : benefits is String && benefits.trim().isNotEmpty
+            ? [benefits.trim()]
+            : <String>[];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          if (description.isNotEmpty) ...[const SizedBox(height: 6), Text(description)],
+          const SizedBox(height: 8),
+          if (price != null) Text('किंमत: ₹$price', style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (validity != null) Text('वैधता: $validity दिवस'),
+          for (final benefit in benefitItems) Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.check_circle_outline, size: 17, color: Color(0xFFE91E63)),
+              const SizedBox(width: 7),
+              Expanded(child: Text(benefit)),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          const Text('खरेदी / सक्रियकरण सध्या उपलब्ध नाही. पेमेंट सेवा जोडल्यावर हा पर्याय सुरू केला जाईल.',
+            style: TextStyle(color: Colors.black54, fontSize: 12)),
+        ]),
+      ),
+    );
+  }
 }
 
 class OfficialWebsiteDirectoryScreen extends StatefulWidget {
