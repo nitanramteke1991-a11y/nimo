@@ -15,7 +15,7 @@ import { listCustomerContent, CustomerContentError } from "./customer_content";
 import { uploadContentPdf, downloadCustomerContentPdf, ContentMediaError } from "./content_media";
 import { uploadContentVideo, downloadCustomerContentVideo, ContentVideoError } from "./content_video";
 import { getMySubscription, activateFreeSubscription, SubscriptionAccessError } from "./subscriptions";
-import { createRazorpayOrder, handleRazorpayWebhook, PaymentError } from "./payments";
+import { createRazorpayOrder, handleRazorpayWebhook, getMyWallet, payApplicationFromWallet, PaymentError } from "./payments";
 
 export interface Env {
   DB?: D1Database;
@@ -266,6 +266,30 @@ const worker = {
       } catch (error) {
         if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
         return jsonResponse({ error: { code: "WEBHOOK_PROCESSING_FAILED", message: "Webhook could not be processed" } }, 500);
+      }
+    }
+
+
+    if (pathname === "/wallet/me" && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try { return jsonResponse({ data: await getMyWallet(env.DB, auth.identity!) }); }
+      catch (error) {
+        if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "WALLET_READ_FAILED", message: "Wallet could not be loaded" } }, 503);
+      }
+    }
+    if (pathname === "/wallet/pay-application" && request.method === "POST") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      const body = await readJsonBody(request);
+      if (!body || typeof body.applicationId !== "string") return jsonResponse({ error: { code: "BAD_REQUEST", message: "applicationId is required" } }, 400);
+      try { return jsonResponse({ data: await payApplicationFromWallet(env.DB, auth.identity!, body.applicationId) }); }
+      catch (error) {
+        if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "WALLET_PAYMENT_FAILED", message: "Wallet payment could not be completed" } }, 503);
       }
     }
 
