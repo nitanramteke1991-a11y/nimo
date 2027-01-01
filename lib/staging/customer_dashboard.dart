@@ -21,6 +21,11 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   late Future<List<Map<String, dynamic>>> _services;
   late Future<List<Map<String, dynamic>>> _categories;
   late Future<List<Map<String, dynamic>>> _applications;
+  late Future<List<Map<String, dynamic>>> _homeSections;
+  late Future<List<Map<String, dynamic>>> _homeBanners;
+  late Future<List<Map<String, dynamic>>> _newsItems;
+  late Future<List<Map<String, dynamic>>> _liveChannels;
+  String _language = 'मराठी';
 
   @override
   void initState() {
@@ -32,12 +37,16 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     _services = widget.api.getCustomerCatalog('services');
     _categories = widget.api.getCustomerCatalog('categories');
     _applications = widget.api.getApplications();
+    _homeSections = widget.api.getCustomerContent('homeSections');
+    _homeBanners = widget.api.getCustomerContent('banners');
+    _newsItems = widget.api.getCustomerContent('news');
+    _liveChannels = widget.api.getCustomerContent('liveChannels');
   }
 
   Future<void> _refresh() async {
     setState(_load);
     try {
-      await Future.wait([_services, _categories, _applications]);
+      await Future.wait([_services, _categories, _applications, _homeSections, _homeBanners, _newsItems, _liveChannels]);
     } catch (_) {
       // Each tab displays its own retryable error state.
     }
@@ -47,13 +56,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
-  }
-
-  Future<void> _openOfficialWebsite() async {
-    final uri = Uri.parse('https://nimo.org.in');
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('वेबसाइट उघडता आली नाही.')));
-    }
   }
 
   Future<void> _openApplications() async {
@@ -82,6 +84,16 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         foregroundColor: Colors.white,
         title: const Text('NiMo', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
+          PopupMenuButton<String>(
+            tooltip: 'भाषा निवडा',
+            onSelected: (value) => setState(() => _language = value),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'मराठी', child: Text('मराठी')),
+              PopupMenuItem(value: 'हिंदी', child: Text('हिंदी')),
+              PopupMenuItem(value: 'English', child: Text('English')),
+            ],
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(_language, style: const TextStyle(fontWeight: FontWeight.w600)))),
+          ),
           IconButton(
             onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('नवीन सूचना उपलब्ध झाल्यावर येथे दिसतील.')),
@@ -130,7 +142,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
               children: [
                 _homeTab(),
                 _servicesTab(),
-                _simpleInfoTab(Icons.newspaper_rounded, 'News', 'NiMo च्या ताज्या बातम्या आणि सरकारी अपडेट्स येथे पाहता येतील.'),
+                _newsTab(),
                 _simpleInfoTab(Icons.play_circle_outline_rounded, 'Play', 'NiMo चे व्हिडिओ आणि मार्गदर्शन येथे उपलब्ध होईल.'),
                 const SizedBox.shrink(),
               ],
@@ -145,7 +157,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         selectedIndex: _tab,
         onDestinationSelected: (index) {
           if (index == 4) {
-            _openOfficialWebsite();
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OfficialWebsiteDirectoryScreen()));
             return;
           }
           setState(() => _tab = index);
@@ -159,6 +171,118 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         ],
       ),
     );
+  }
+
+  Widget _newsTab() => RefreshIndicator(
+    onRefresh: _refresh,
+    child: ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        const Text('लाईव्ह चॅनल', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 92,
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: _liveChannels,
+            builder: (context, snapshot) {
+              final items = (snapshot.data ?? []).where((e) => e['payload'] is Map).toList();
+              if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+              if (items.isEmpty) return const Center(child: Text('Admin कडून Live Channel लिंक जोडल्या जातील.'));
+              return ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  final p = Map<String, dynamic>.from(items[index]['payload'] as Map);
+                  return SizedBox(width: 180, child: Card(color: const Color(0xFFFCE4EC), child: ListTile(
+                    leading: const Icon(Icons.live_tv, color: Color(0xFFE91E63)),
+                    title: Text(p['title']?.toString() ?? p['name']?.toString() ?? 'Live Channel', maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: const Text('LIVE'),
+                    onTap: () => _openNewsLink(p['url']?.toString() ?? p['link']?.toString()),
+                  )));
+                },
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 18),
+        const Text('ब्रेकिंग न्यूज', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _newsItems,
+          builder: (context, snapshot) {
+            final items = (snapshot.data ?? []).where((e) {
+              final p = e['payload'];
+              return p is Map && (p['isBreaking'] == true || p['breaking'] == true || p['type'] == 'breaking');
+            }).toList();
+            if (snapshot.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+            if (items.isEmpty) return const Text('सध्या Breaking News उपलब्ध नाही.');
+            return Column(children: items.map((e) => _newsCard(e, breaking: true)).toList());
+          },
+        ),
+        const SizedBox(height: 18),
+        const Text('दिवसभरातील बातम्या', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _newsItems,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (snapshot.hasError) return _errorCard('बातम्या लोड झाल्या नाहीत.');
+            final items = (snapshot.data ?? []).where((e) {
+              final p = e['payload'];
+              return p is Map && p['isBreaking'] != true && p['breaking'] != true && p['type'] != 'breaking';
+            }).toList();
+            if (items.isEmpty) return _emptyCard('Admin कडून किंवा अधिकृत News Feed मधून बातम्या उपलब्ध होतील.');
+            return Column(children: items.map((e) => _newsCard(e)).toList());
+          },
+        ),
+      ],
+    ),
+  );
+
+  Widget _newsCard(Map<String, dynamic> record, {bool breaking = false}) {
+    final raw = record['payload'];
+    final p = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+    final title = p['title']?.toString() ?? p['headline']?.toString() ?? 'बातमी';
+    final publisher = p['publisher']?.toString() ?? p['source']?.toString() ?? p['portal']?.toString() ?? 'मूळ न्यूज पोर्टल';
+    final summary = p['summary']?.toString() ?? p['description']?.toString() ?? '';
+    final image = p['image']?.toString() ?? p['imageUrl']?.toString() ?? '';
+    final time = p['publishedAt']?.toString() ?? p['createdAt']?.toString() ?? '';
+    final link = p['link']?.toString() ?? p['url']?.toString() ?? p['articleUrl']?.toString();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _openNewsLink(link),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (image.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(image, width: 88, height: 82, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 88, height: 82, child: Icon(Icons.newspaper, color: Color(0xFFE91E63))))) else Container(width: 88, height: 82, decoration: BoxDecoration(color: const Color(0xFFFCE4EC), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.newspaper, color: Color(0xFFE91E63), size: 32)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (breaking) const Text('BREAKING', style: TextStyle(color: Color(0xFFE91E63), fontSize: 10, fontWeight: FontWeight.bold)),
+              Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              if (summary.isNotEmpty) ...[const SizedBox(height: 4), Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.black54))],
+              const SizedBox(height: 5),
+              Text('$publisher${time.isEmpty ? '' : ' • $time'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black54)),
+              const SizedBox(height: 4),
+              const Text('मूळ बातमी वाचा  ↗', style: TextStyle(color: Color(0xFFE91E63), fontSize: 11, fontWeight: FontWeight.w600)),
+            ])),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openNewsLink(String? value) async {
+    final uri = value == null ? null : Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('मूळ न्यूज पोर्टलची लिंक उपलब्ध नाही.')));
+      return;
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('बातमी उघडता आली नाही.')));
+    }
   }
 
   Widget _simpleInfoTab(IconData icon, String title, String message) => Center(
@@ -175,50 +299,17 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   );
 
   Widget _homeTab() {
-    const banners = [
-      _HomeBanner(title: 'सर्व सेवा एकाच ठिकाणी!', subtitle: 'सरकारी आणि ऑनलाइन सेवा आता सहज मिळवा.', icon: Icons.apps_rounded, colors: [const Color(0xFFE91E63), const Color(0xFFAD1457)]),
-      _HomeBanner(title: 'ऑनलाइन सेवा घरबसल्या', subtitle: 'तुमच्या आवश्यक सेवांसाठी NiMo वापरा.', icon: Icons.phone_android_rounded, colors: [const Color(0xFF6A1B9A), const Color(0xFF8E24AA)]),
-      _HomeBanner(title: 'सेवा शोधा आणि अर्ज करा', subtitle: 'सेवा निवडा, माहिती भरा आणि अर्जाची स्थिती पाहा.', icon: Icons.description_rounded, colors: [const Color(0xFF1565C0), const Color(0xFF00838F)]),
-    ];
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
         children: [
-          CarouselSlider(
-            options: CarouselOptions(
-              height: 158,
-              autoPlay: true,
-              autoPlayInterval: const Duration(seconds: 4),
-              autoPlayAnimationDuration: const Duration(milliseconds: 650),
-              enlargeCenterPage: true,
-              viewportFraction: 0.96,
-              enableInfiniteScroll: true,
-            ),
-            items: banners.map((banner) => Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: banner.colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [BoxShadow(color: banner.colors.first.withOpacity(0.18), blurRadius: 12, offset: const Offset(0, 5))],
-              ),
-              child: Row(children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(banner.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 7),
-                  Text(banner.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.3)),
-                ])),
-                const SizedBox(width: 8),
-                Icon(banner.icon, color: Colors.white.withOpacity(0.92), size: 48),
-              ]),
-            )).toList(),
-          ),
+          _adminManagedBanners(),
           const SizedBox(height: 18),
-          const Text('लोकप्रिय सेवा', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          _adminManagedHomeSections(),
+          const SizedBox(height: 18),
+          _walletAndSubscriptionShortcuts(),
           const SizedBox(height: 10),
-          _servicePreview(),
-          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => setState(() => _tab = 1),
             icon: const Icon(Icons.apps),
@@ -229,6 +320,97 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       ),
     );
   }
+
+  Widget _adminManagedBanners() => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _homeBanners,
+    builder: (context, snapshot) {
+      final published = (snapshot.data ?? []).where((item) {
+        final payload = item['payload'];
+        return payload is Map && payload['isPublished'] == true;
+      }).toList();
+      if (published.isEmpty) {
+        return CarouselSlider(
+          options: CarouselOptions(height: 158, autoPlay: true, autoPlayInterval: const Duration(seconds: 4), autoPlayAnimationDuration: const Duration(milliseconds: 650), enlargeCenterPage: true, viewportFraction: 0.96, enableInfiniteScroll: true),
+          items: const [
+            _HomeBanner(title: 'सर्व सेवा एकाच ठिकाणी!', subtitle: 'सरकारी आणि ऑनलाइन सेवा आता सहज मिळवा.', icon: Icons.apps_rounded, colors: [Color(0xFFE91E63), Color(0xFFAD1457)]),
+            _HomeBanner(title: 'ऑनलाइन सेवा घरबसल्या', subtitle: 'तुमच्या आवश्यक सेवांसाठी NiMo वापरा.', icon: Icons.phone_android_rounded, colors: [Color(0xFF6A1B9A), Color(0xFF8E24AA)]),
+            _HomeBanner(title: 'सेवा शोधा आणि अर्ज करा', subtitle: 'सेवा निवडा, माहिती भरा आणि अर्जाची स्थिती पाहा.', icon: Icons.description_rounded, colors: [Color(0xFF1565C0), Color(0xFF00838F)]),
+          ].map((banner) => _bannerCard(banner.title, banner.subtitle, icon: banner.icon, colors: banner.colors)).toList(),
+        );
+      }
+      return CarouselSlider(
+        options: CarouselOptions(height: 158, autoPlay: published.length > 1, autoPlayInterval: const Duration(seconds: 4), autoPlayAnimationDuration: const Duration(milliseconds: 650), enlargeCenterPage: true, viewportFraction: 0.96, enableInfiniteScroll: published.length > 1),
+        items: published.map((record) {
+          final p = Map<String, dynamic>.from(record['payload'] as Map);
+          return _bannerCard(p['title']?.toString() ?? 'NiMo', p['subtitle']?.toString() ?? p['description']?.toString() ?? '', imageUrl: p['imageUrl']?.toString() ?? p['image']?.toString(), linkUrl: p['linkUrl']?.toString() ?? p['targetUrl']?.toString());
+        }).toList(),
+      );
+    },
+  );
+
+  Widget _bannerCard(String title, String subtitle, {IconData icon = Icons.campaign_rounded, List<Color> colors = const [Color(0xFFE91E63), Color(0xFFAD1457)], String? imageUrl, String? linkUrl}) => GestureDetector(
+    onTap: linkUrl == null || linkUrl.isEmpty ? null : () async { final uri = Uri.tryParse(linkUrl); if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) await launchUrl(uri, mode: LaunchMode.externalApplication); },
+    child: Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(gradient: imageUrl == null || imageUrl.isEmpty ? LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight) : null, color: imageUrl == null || imageUrl.isEmpty ? null : Colors.black12, image: imageUrl == null || imageUrl.isEmpty ? null : DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover, onError: (_, __) {}), borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: colors.first.withOpacity(0.18), blurRadius: 12, offset: const Offset(0, 5))]), child: Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold, shadows: [Shadow(blurRadius: 5, color: Colors.black54)])), const SizedBox(height: 7), Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.3, shadows: [Shadow(blurRadius: 5, color: Colors.black54)]))])), if (imageUrl == null || imageUrl.isEmpty) Icon(icon, color: Colors.white.withOpacity(0.92), size: 48)])),
+  );
+
+  Widget _adminManagedHomeSections() => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _homeSections,
+    builder: (context, snapshot) {
+      final custom = (snapshot.data ?? []).where((item) => item['payload'] is Map && (item['payload'] as Map)['isPublished'] == true && (item['payload'] as Map)['visible'] != false).toList();
+      const defaults = <Map<String, String>>[
+        {'key': 'current-schemes', 'title': 'आता चालू असलेल्या योजना'},
+        {'key': 'most-benefited', 'title': 'सर्वात जास्त लाभ घेतलेल्या योजना'},
+        {'key': 'jobs', 'title': 'नोकरीविषयक'},
+      ];
+      final configured = custom.map((item) => Map<String, dynamic>.from(item['payload'] as Map)).toList();
+      final sections = <Map<String, dynamic>>[];
+      for (final fallback in defaults) {
+        final matches = configured.where((item) =>
+          item['sectionKey'] == fallback['key'] ||
+          item['key'] == fallback['key'] ||
+          (item['title']?.toString() ?? '') == fallback['title']
+        ).toList();
+        final match = matches.isEmpty ? null : matches.first;
+        if (match != null && (match['visible'] == false || match['isVisible'] == false)) continue;
+        sections.add({...fallback, if (match != null) ...match});
+      }
+      for (final item in configured) {
+        final key = item['sectionKey']?.toString() ?? item['key']?.toString() ?? '';
+        final title = item['title']?.toString() ?? '';
+        final isDefault = defaults.any((entry) => entry['key'] == key || entry['title'] == title);
+        if (!isDefault && item['visible'] != false && item['isVisible'] != false && title.isNotEmpty) sections.add(item);
+      }
+      sections.sort((a, b) => (int.tryParse((a['sortOrder'] ?? a['order'] ?? 999).toString()) ?? 999).compareTo(int.tryParse((b['sortOrder'] ?? b['order'] ?? 999).toString()) ?? 999));
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final section in sections) ...[
+          Text(section['title']?.toString() ?? section['name']?.toString() ?? 'सेवा', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          _sectionServiceCards(section),
+          const SizedBox(height: 18),
+        ],
+      ]);
+    },
+  );
+
+  Widget _sectionServiceCards(Map<String, dynamic> section) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _services,
+    builder: (context, snapshot) {
+      final all = snapshot.data ?? [];
+      final ids = (section['serviceIds'] is List ? section['serviceIds'] as List : section['schemeIds'] is List ? section['schemeIds'] as List : const []).map((e) => e.toString()).toSet();
+      final title = (section['title'] ?? section['name'] ?? '').toString().toLowerCase();
+      final items = ids.isNotEmpty ? all.where((e) => ids.contains(e['id']?.toString())).toList() : all.where((e) { final hay = '${e['name'] ?? ''} ${e['details'] ?? ''}'.toLowerCase(); if (title.contains('नोकरी')) return hay.contains('नोकरी') || hay.contains('job') || hay.contains('भरती'); if (title.contains('लाभ')) return true; return hay.contains('योजना') || hay.contains('scheme'); }).take(4).toList();
+      if (snapshot.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+      if (items.isEmpty) return _emptyCard('या विभागासाठी सेवा Admin कडून जोडल्या जातील.');
+      return Column(children: items.take(4).map(_serviceTile).toList());
+    },
+  );
+
+  Widget _walletAndSubscriptionShortcuts() => Row(children: [
+    Expanded(child: Card(child: ListTile(leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFE91E63)), title: const Text('My Wallet'), subtitle: const Text('वॉलेट'), onTap: () => _showComingSoon('My Wallet')))),
+    Expanded(child: Card(child: ListTile(leading: const Icon(Icons.workspace_premium_outlined, color: Color(0xFFE91E63)), title: const Text('My Subscription'), subtitle: const Text('सदस्यत्व योजना'), onTap: () => _showComingSoon('My Subscription')))),
+  ]);
+
+  void _showComingSoon(String feature) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$feature सुविधा पुढील टप्प्यात जोडली जाईल.')));
 
   Widget _servicePreview() => FutureBuilder<List<Map<String, dynamic>>>(
     future: _services,
@@ -368,6 +550,75 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   Widget _emptyCard(String message) => Card(
     child: Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(message))),
   );
+}
+
+class OfficialWebsiteDirectoryScreen extends StatelessWidget {
+  const OfficialWebsiteDirectoryScreen({super.key});
+
+  Future<void> _open(BuildContext context, String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('अधिकृत लिंक उपलब्ध नाही.')));
+      return;
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('वेबसाइट उघडता आली नाही.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Map<String, String>>[
+      {'title': 'PAN Card – UTIITSL', 'department': 'अधिकृत PAN सेवा प्रदाता', 'url': 'https://www.pan.utiitsl.com/', 'help': 'PAN अर्ज आणि उपलब्ध अर्ज-स्थिती सेवा पाहण्यासाठी अधिकृत पोर्टल उघडा.'},
+      {'title': 'PAN Card – Protean', 'department': 'अधिकृत PAN सेवा प्रदाता', 'url': 'https://tinpan.proteantech.in/services/pan/pan-index', 'help': 'Acknowledgement / अर्ज क्रमांक वापरून अर्जाची स्थिती तपासा.'},
+      {'title': 'Voter ID', 'department': 'भारत निवडणूक आयोग', 'url': 'https://voters.eci.gov.in/', 'help': 'मतदार नोंदणी, दुरुस्ती आणि Track Application Status सुविधा.'},
+      {'title': 'Aadhaar – UIDAI', 'department': 'Unique Identification Authority of India', 'url': 'https://myaadhaar.uidai.gov.in/CheckAadhaarStatus', 'help': 'UIDAI च्या अधिकृत पोर्टलवर Aadhaar नोंदणी/अपडेट स्थिती तपासा.'},
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('अधिकृत वेबसाइट व अर्ज स्टेटस'), backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: const Color(0xFFFCE4EC), borderRadius: BorderRadius.circular(16)),
+            child: const Row(children: [
+              Icon(Icons.verified_user_outlined, color: Color(0xFFE91E63), size: 30),
+              SizedBox(width: 12),
+              Expanded(child: Text('अर्ज आणि स्टेटस तपासण्यासाठी संबंधित अधिकृत पोर्टल वापरा.', style: TextStyle(fontWeight: FontWeight.w600))),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          for (final item in items)
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(item['title']!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  Text(item['department']!, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Text(item['help']!),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: () => _open(context, item['url']!),
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('अधिकृत वेबसाइट उघडा'),
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          const SizedBox(height: 8),
+          const Text('सुरक्षा सूचना: NiMo मध्ये OTP, पासवर्ड किंवा सरकारी पोर्टलचे लॉगिन तपशील देऊ नका. अशी माहिती फक्त अधिकृत वेबसाइटवरच भरा.', style: TextStyle(color: Colors.black54, fontSize: 12)),
+        ],
+      ),
+    );
+  }
 }
 
 class _HomeBanner {

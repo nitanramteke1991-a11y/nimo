@@ -19,6 +19,15 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
     'bannerCategories': 'बॅनर Category',
     'homeHeading': 'Home Heading',
     'app_config': 'App Configuration',
+    'homeSections': 'Home विभाग',
+    'liveChannels': 'Live News Channels',
+    'governmentResolutions': 'शासन निर्णय (GR)',
+    'offlineForms': 'ऑफलाइन अर्ज व दाखले (PDF)',
+    'shortVideos': 'Play शॉर्ट व्हिडिओ',
+    'officialWebsites': 'अधिकृत वेबसाइट',
+    'subscriptionPlans': 'Subscription Plans',
+    'supportPages': 'Help & Support',
+    'referralSettings': 'Refer & Earn सेटिंग',
   };
 
   String _collection = 'news';
@@ -54,10 +63,13 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
           if (_collection == 'news') 'link': '',
           if (_collection == 'news') 'image': '',
           if (_collection == 'news') 'createdAt': DateTime.now().toUtc().toIso8601String(),
+          if (_collection == 'news') 'isPublished': false,
+          if (_collection == 'banners') 'isPublished': false,
           if (_collection == 'newsBanners') 'firstTitle': '',
           if (_collection == 'newsBanners') 'secondTitle': '',
           if (_collection == 'newsBanners') 'banners': <dynamic>[],
           if (_collection == 'newsBanners') 'onlyImages': <dynamic>[],
+          if (['homeSections', 'liveChannels', 'governmentResolutions', 'offlineForms', 'shortVideos', 'officialWebsites', 'subscriptionPlans', 'supportPages', 'referralSettings'].contains(_collection)) 'isPublished': false,
         },
       ),
     );
