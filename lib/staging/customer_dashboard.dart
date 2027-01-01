@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:nimo/screens/login/login_screen.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
+import 'package:nimo/staging/customer_language.dart';
 
 class CustomerDashboard extends StatefulWidget {
   const CustomerDashboard({required this.api, super.key});
@@ -26,6 +27,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   late Future<List<Map<String, dynamic>>> _newsItems;
   late Future<List<Map<String, dynamic>>> _liveChannels;
   String _language = 'मराठी';
+
+  String _t({required String mr, required String hi, required String en}) => customerText(_language, mr: mr, hi: hi, en: en);
 
   @override
   void initState() {
@@ -123,7 +126,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
               controller: _searchController,
               onChanged: (value) => setState(() => _searchQuery = value.trim().toLowerCase()),
               decoration: InputDecoration(
-                hintText: 'सेवा शोधा...',
+                hintText: _t(mr: 'सेवा शोधा...', hi: 'सेवाएँ खोजें...', en: 'Search services...'),
                 prefixIcon: const Icon(Icons.search, color: Color(0xFFE91E63)),
                 suffixIcon: _searchQuery.isEmpty ? null : IconButton(
                   icon: const Icon(Icons.close),
@@ -163,11 +166,11 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           setState(() => _tab = index);
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view_rounded), label: 'All Services'),
-          NavigationDestination(icon: Icon(Icons.newspaper_outlined), selectedIcon: Icon(Icons.newspaper_rounded), label: 'News'),
-          NavigationDestination(icon: Icon(Icons.play_circle_outline), selectedIcon: Icon(Icons.play_circle), label: 'Play'),
-          NavigationDestination(icon: Icon(Icons.language_outlined), selectedIcon: Icon(Icons.language), label: 'Official Website'),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: _t(mr: 'मुख्यपृष्ठ', hi: 'होम', en: 'Home')),
+          NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view_rounded), label: _t(mr: 'सर्व सेवा', hi: 'सभी सेवाएँ', en: 'All Services')),
+          NavigationDestination(icon: Icon(Icons.newspaper_outlined), selectedIcon: Icon(Icons.newspaper_rounded), label: _t(mr: 'बातम्या', hi: 'समाचार', en: 'News')),
+          NavigationDestination(icon: Icon(Icons.play_circle_outline), selectedIcon: Icon(Icons.play_circle), label: _t(mr: 'व्हिडिओ', hi: 'वीडियो', en: 'Play')),
+          NavigationDestination(icon: Icon(Icons.language_outlined), selectedIcon: Icon(Icons.language), label: _t(mr: 'अधिकृत वेबसाइट', hi: 'आधिकारिक वेबसाइट', en: 'Official Website')),
         ],
       ),
     );
@@ -178,7 +181,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     child: ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        const Text('लाईव्ह चॅनल', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        Text(_t(mr: 'लाईव्ह चॅनल', hi: 'लाइव चैनल', en: 'Live Channels'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         SizedBox(
           height: 92,
@@ -206,7 +209,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           ),
         ),
         const SizedBox(height: 18),
-        const Text('ब्रेकिंग न्यूज', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        Text(_t(mr: 'ब्रेकिंग न्यूज', hi: 'ब्रेकिंग न्यूज़', en: 'Breaking News'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         FutureBuilder<List<Map<String, dynamic>>>(
           future: _newsItems,
@@ -221,7 +224,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           },
         ),
         const SizedBox(height: 18),
-        const Text('दिवसभरातील बातम्या', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        Text(_t(mr: 'दिवसभरातील बातम्या', hi: 'दिनभर की खबरें', en: 'Today’s Headlines'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         FutureBuilder<List<Map<String, dynamic>>>(
           future: _newsItems,
@@ -243,9 +246,11 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   Widget _newsCard(Map<String, dynamic> record, {bool breaking = false}) {
     final raw = record['payload'];
     final p = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
-    final title = p['title']?.toString() ?? p['headline']?.toString() ?? 'बातमी';
+    final localizedTitle = customerContentText(p, 'title', _language);
+    final title = localizedTitle.isNotEmpty ? localizedTitle : p['headline']?.toString() ?? _t(mr: 'बातमी', hi: 'समाचार', en: 'News');
     final publisher = p['publisher']?.toString() ?? p['source']?.toString() ?? p['portal']?.toString() ?? 'मूळ न्यूज पोर्टल';
-    final summary = p['summary']?.toString() ?? p['description']?.toString() ?? '';
+    final localizedSummary = customerContentText(p, 'summary', _language);
+    final summary = localizedSummary.isNotEmpty ? localizedSummary : customerContentText(p, 'description', _language);
     final image = p['image']?.toString() ?? p['imageUrl']?.toString() ?? '';
     final time = p['publishedAt']?.toString() ?? p['createdAt']?.toString() ?? '';
     final link = p['link']?.toString() ?? p['url']?.toString() ?? p['articleUrl']?.toString();
@@ -342,7 +347,9 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         options: CarouselOptions(height: 158, autoPlay: published.length > 1, autoPlayInterval: const Duration(seconds: 4), autoPlayAnimationDuration: const Duration(milliseconds: 650), enlargeCenterPage: true, viewportFraction: 0.96, enableInfiniteScroll: published.length > 1),
         items: published.map((record) {
           final p = Map<String, dynamic>.from(record['payload'] as Map);
-          return _bannerCard(p['title']?.toString() ?? 'NiMo', p['subtitle']?.toString() ?? p['description']?.toString() ?? '', imageUrl: p['imageUrl']?.toString() ?? p['image']?.toString(), linkUrl: p['linkUrl']?.toString() ?? p['targetUrl']?.toString());
+          final title = customerContentText(p, 'title', _language);
+          final subtitle = customerContentText(p, 'subtitle', _language);
+          return _bannerCard(title.isEmpty ? 'NiMo' : title, subtitle.isEmpty ? customerContentText(p, 'description', _language) : subtitle, imageUrl: p['imageUrl']?.toString() ?? p['image']?.toString(), linkUrl: p['linkUrl']?.toString() ?? p['targetUrl']?.toString());
         }).toList(),
       );
     },
@@ -383,7 +390,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       sections.sort((a, b) => (int.tryParse((a['sortOrder'] ?? a['order'] ?? 999).toString()) ?? 999).compareTo(int.tryParse((b['sortOrder'] ?? b['order'] ?? 999).toString()) ?? 999));
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final section in sections) ...[
-          Text(section['title']?.toString() ?? section['name']?.toString() ?? 'सेवा', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(customerContentText(section, 'title', _language).isEmpty ? section['name']?.toString() ?? _t(mr: 'सेवा', hi: 'सेवा', en: 'Services') : customerContentText(section, 'title', _language), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
           _sectionServiceCards(section),
           const SizedBox(height: 18),
