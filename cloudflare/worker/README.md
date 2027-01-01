@@ -20,7 +20,7 @@ This API is isolated from the production website, legacy API host and installed 
 | POST | `/api/v1/webhooks/razorpay` | Verify Razorpay webhook HMAC and apply captured payment exactly once |
 | GET | `/api/v1/wallet/me` | Customer-only wallet balance and transaction history |
 | POST | `/api/v1/wallet/pay-application` | Pay an owned application's configured service fee from wallet balance |
-| GET | `/api/v1/notifications` | List only the signed-in user's in-app notifications |\n| PATCH | `/api/v1/notifications/:id/read` | Mark a notification read only for its recipient |
+| GET | `/api/v1/notifications` | List only the signed-in user's in-app notifications |\n| PATCH | `/api/v1/notifications/:id/read` | Mark a notification read only for its recipient |\n| GET | `/api/v1/applications/:id/resubmission-requests` | List correction requests and customer responses for an owned/assigned application |\n| POST | `/api/v1/applications/:id/resubmission-requests` | Assigned Manager/Operator requests missing documents or information; notifies the customer |\n| POST | `/api/v1/applications/:id/resubmission-requests/:requestId/submit` | Customer submits uploaded documents and/or text response; returns application to its assigned Manager/Operator |
 
 ## Roles and document permissions
 
@@ -28,7 +28,7 @@ This API is isolated from the production website, legacy API host and installed 
 - `customer`: read documents only for their own applications; upload customer documents only while Pending or Correction Required.
 - `manager_operator`: read and download documents only for currently assigned applications; upload manager attachments or generated output while Assigned or In Progress.
 - `retailer`: denied until the retailer ownership model is explicitly confirmed.
-- Manager/Operator cannot mark an application Completed. Admin reviews submitted work.
+- Manager/Operator cannot mark an application Completed. Admin reviews submitted work.\n- Only the currently assigned Manager/Operator can request corrections. Customers can upload requested documents only while the application is `correction_required`; they can also submit a text response. The application returns to `assigned` only after a new customer upload or non-empty text response is recorded.
 - Customer cannot list or download a `generated_output` document until D1 application `payment_status` is exactly `paid`. This is a server-side check; client payment callbacks are not trusted.
 
 ## Private file handling
@@ -51,7 +51,7 @@ This API is isolated from the production website, legacy API host and installed 
 - Admin completion records a deletion due date seven days later. Reopening clears that schedule. A daily 02:00 UTC scheduled task checks due applications and deletes source/temporary uploads only; it deliberately preserves `generated_output` certificates so paid customer downloads remain available. Reopened or no-longer-due applications are skipped.
 - Status endpoints do not change payment state.
 
-## Subscription ledger
+## Customer resubmission workflow\n\n- Apply `migrations/0004_application_resubmissions.sql` only to the dedicated `nimo-staging-db` after confirming the selected database and checking the live schema. Do not apply it to production.\n- Each request stores the missing items, optional operator note, status, timestamps and customer text response. Request and submit actions create application status events, audit events and in-app notifications for the customer / assigned Manager/Operator.\n- The customer must upload at least one new customer document or enter a text response before submitting. The API checks ownership and assignment server-side; the app does not choose the recipient.\n\n## Subscription ledger
 
 - Apply `migrations/0002_subscriptions.sql` only to the dedicated `nimo-staging-db` after confirming the database selected in the Cloudflare dashboard. Do not apply it to production.
 - The migration creates `customer_subscriptions` and `subscription_payment_events`; it does not alter the existing application `payments` table.
