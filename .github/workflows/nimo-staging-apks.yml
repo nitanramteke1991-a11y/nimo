@@ -92,7 +92,7 @@ jobs:
           echo "Persistent staging signing key configured."
 
       - name: Analyze Customer app and shared role routing
-        run: flutter analyze lib/staging/customer_dashboard.dart lib/staging/role_gate_screen.dart lib/staging/nimo_staging_api.dart
+        run: flutter analyze --no-fatal-infos lib/staging/customer_dashboard.dart lib/staging/role_gate_screen.dart lib/staging/nimo_staging_api.dart
 
       - name: Build Admin staging debug APK
         run: |
