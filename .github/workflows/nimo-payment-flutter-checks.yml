@@ -1,0 +1,45 @@
+name: NiMo Payment Flutter checks
+
+on:
+  pull_request:
+    branches:
+      - feat/customer-profile-applications-subscription-wallet
+    paths:
+      - "lib/screens/payment/**"
+      - "lib/screens/wallet/**"
+      - "lib/screens/plansScreen/**"
+      - "lib/staging/nimo_staging_api.dart"
+      - "lib/staging/nimo_razorpay_checkout.dart"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/nimo-payment-flutter-checks.yml"
+  push:
+    branches:
+      - feat/razorpay-unified-payments-wallet
+    paths:
+      - "lib/screens/payment/**"
+      - "lib/screens/wallet/**"
+      - "lib/screens/plansScreen/**"
+      - "lib/staging/nimo_staging_api.dart"
+      - "lib/staging/nimo_razorpay_checkout.dart"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/nimo-payment-flutter-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  payment-flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+      - name: Install Flutter dependencies
+        run: flutter pub get
+      - name: Analyze Razorpay payment, wallet and subscription screens
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/screens/payment/payment_screen.dart lib/screens/wallet/walletScreen.dart lib/screens/plansScreen/plan_screen.dart lib/staging/nimo_staging_api.dart lib/staging/nimo_razorpay_checkout.dart

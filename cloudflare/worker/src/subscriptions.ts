@@ -28,6 +28,7 @@ interface PaymentHistoryRow {
   id: string;
   subscription_id: string | null;
   provider: string;
+  provider_order_id: string | null;
   provider_payment_id: string | null;
   amount_minor: number;
   currency: string;
@@ -70,6 +71,7 @@ function safePayment(row: PaymentHistoryRow) {
     id: row.id,
     subscriptionId: row.subscription_id,
     provider: row.provider,
+    providerOrderId: row.provider_order_id,
     paymentReference: row.provider_payment_id,
     amountMinor: row.amount_minor,
     currency: row.currency,
@@ -95,7 +97,7 @@ export async function getMySubscription(
   ).bind(identity.uid, now, now).first<SubscriptionRow>();
 
   const history = await db.prepare(
-    `SELECT id, subscription_id, provider, provider_payment_id,
+    `SELECT id, subscription_id, provider, provider_order_id, provider_payment_id,
             amount_minor, currency, status, created_at
      FROM subscription_payment_events
      WHERE customer_id = ?
