@@ -22,7 +22,7 @@ function makeEnv(role: string, published = true) {
     put: vi.fn(async () => ({})),
     delete: vi.fn(async () => undefined)
   };
-  return { DB: { prepare, batch: vi.fn(async () => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }]) } as never, DOCUMENTS: bucket as never, FIREBASE_PROJECT_ID: "nimo-staging", FIREBASE_WEB_API_KEY: "test-key", ENVIRONMENT: "staging" };
+  return { DB: { prepare, batch: vi.fn(async () => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }]) } as never, DOCUMENTS: bucket as never, FIREBASE_PROJECT_ID: "bwi-nimo", FIREBASE_WEB_API_KEY: "test-key", ENVIRONMENT: "staging" };
 }
 
 function authFetch(uid: string) {
