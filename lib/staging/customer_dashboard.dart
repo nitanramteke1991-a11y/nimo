@@ -54,13 +54,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     super.dispose();
   }
 
-  Future<void> _openOfficialWebsite() async {
-    final uri = Uri.parse('https://nimo.org.in');
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('वेबसाइट उघडता आली नाही.')));
-    }
-  }
-
   Future<void> _openApplications() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(
       appBar: AppBar(title: const Text('माझे अर्ज'), backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
@@ -190,11 +183,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   );
 
   Widget _homeTab() {
-    const banners = [
-      _HomeBanner(title: 'सर्व सेवा एकाच ठिकाणी!', subtitle: 'सरकारी आणि ऑनलाइन सेवा आता सहज मिळवा.', icon: Icons.apps_rounded, colors: [const Color(0xFFE91E63), const Color(0xFFAD1457)]),
-      _HomeBanner(title: 'ऑनलाइन सेवा घरबसल्या', subtitle: 'तुमच्या आवश्यक सेवांसाठी NiMo वापरा.', icon: Icons.phone_android_rounded, colors: [const Color(0xFF6A1B9A), const Color(0xFF8E24AA)]),
-      _HomeBanner(title: 'सेवा शोधा आणि अर्ज करा', subtitle: 'सेवा निवडा, माहिती भरा आणि अर्जाची स्थिती पाहा.', icon: Icons.description_rounded, colors: [const Color(0xFF1565C0), const Color(0xFF00838F)]),
-    ];
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -212,42 +200,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             label: const Text('सर्व सेवा पहा'),
             style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE91E63), side: const BorderSide(color: Color(0xFFE91E63))),
           ),
-          /* Legacy static carousel retained as a fallback inside _adminManagedBanners. */
-          /*
-          CarouselSlider(
-            options: CarouselOptions(
-              height: 158,
-              autoPlay: true,
-              autoPlayInterval: const Duration(seconds: 4),
-              autoPlayAnimationDuration: const Duration(milliseconds: 650),
-              enlargeCenterPage: true,
-              viewportFraction: 0.96,
-              enableInfiniteScroll: true,
-            ),
-            items: banners.map((banner) => Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: banner.colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [BoxShadow(color: banner.colors.first.withOpacity(0.18), blurRadius: 12, offset: const Offset(0, 5))],
-              ),
-              child: Row(children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(banner.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 7),
-                  Text(banner.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.3)),
-                ])),
-                const SizedBox(width: 8),
-                Icon(banner.icon, color: Colors.white.withOpacity(0.92), size: 48),
-              ]),
-            )).toList(),
-          ),
-          const SizedBox(height: 18),
-          const Text('लोकप्रिय सेवा', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          _servicePreview(),
-          */
         ],
       ),
     );
@@ -460,6 +412,75 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   Widget _emptyCard(String message) => Card(
     child: Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(message))),
   );
+}
+
+class OfficialWebsiteDirectoryScreen extends StatelessWidget {
+  const OfficialWebsiteDirectoryScreen({super.key});
+
+  Future<void> _open(BuildContext context, String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('अधिकृत लिंक उपलब्ध नाही.')));
+      return;
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('वेबसाइट उघडता आली नाही.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Map<String, String>>[
+      {'title': 'PAN Card – UTIITSL', 'department': 'अधिकृत PAN सेवा प्रदाता', 'url': 'https://www.pan.utiitsl.com/', 'help': 'PAN अर्ज आणि उपलब्ध अर्ज-स्थिती सेवा पाहण्यासाठी अधिकृत पोर्टल उघडा.'},
+      {'title': 'PAN Card – Protean', 'department': 'अधिकृत PAN सेवा प्रदाता', 'url': 'https://tinpan.proteantech.in/services/pan/pan-index', 'help': 'Acknowledgement / अर्ज क्रमांक वापरून अर्जाची स्थिती तपासा.'},
+      {'title': 'Voter ID', 'department': 'भारत निवडणूक आयोग', 'url': 'https://voters.eci.gov.in/', 'help': 'मतदार नोंदणी, दुरुस्ती आणि Track Application Status सुविधा.'},
+      {'title': 'Aadhaar – UIDAI', 'department': 'Unique Identification Authority of India', 'url': 'https://myaadhaar.uidai.gov.in/CheckAadhaarStatus', 'help': 'UIDAI च्या अधिकृत पोर्टलवर Aadhaar नोंदणी/अपडेट स्थिती तपासा.'},
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('अधिकृत वेबसाइट व अर्ज स्टेटस'), backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: const Color(0xFFFCE4EC), borderRadius: BorderRadius.circular(16)),
+            child: const Row(children: [
+              Icon(Icons.verified_user_outlined, color: Color(0xFFE91E63), size: 30),
+              SizedBox(width: 12),
+              Expanded(child: Text('अर्ज आणि स्टेटस तपासण्यासाठी संबंधित अधिकृत पोर्टल वापरा.', style: TextStyle(fontWeight: FontWeight.w600))),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          for (final item in items)
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(item['title']!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  Text(item['department']!, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Text(item['help']!),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: () => _open(context, item['url']!),
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('अधिकृत वेबसाइट उघडा'),
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          const SizedBox(height: 8),
+          const Text('सुरक्षा सूचना: NiMo मध्ये OTP, पासवर्ड किंवा सरकारी पोर्टलचे लॉगिन तपशील देऊ नका. अशी माहिती फक्त अधिकृत वेबसाइटवरच भरा.', style: TextStyle(color: Colors.black54, fontSize: 12)),
+        ],
+      ),
+    );
+  }
 }
 
 class _HomeBanner {
