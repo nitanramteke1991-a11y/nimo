@@ -146,7 +146,7 @@ export async function requestApplicationResubmission(
   }
   return {
     id, applicationId, requestedBy: identity.uid, missingItems, note,
-    status: "requested", createdAt: now, submittedAt: null
+    status: "requested", createdAt: now, submittedAt: null, responseText: null
   };
 }
 
