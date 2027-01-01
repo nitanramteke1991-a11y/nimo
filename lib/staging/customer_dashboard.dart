@@ -23,6 +23,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   late Future<List<Map<String, dynamic>>> _applications;
   late Future<List<Map<String, dynamic>>> _homeSections;
   late Future<List<Map<String, dynamic>>> _homeBanners;
+  late Future<List<Map<String, dynamic>>> _newsItems;
+  late Future<List<Map<String, dynamic>>> _liveChannels;
   String _language = 'मराठी';
 
   @override
@@ -37,12 +39,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     _applications = widget.api.getApplications();
     _homeSections = widget.api.getCustomerContent('homeSections');
     _homeBanners = widget.api.getCustomerContent('banners');
+    _newsItems = widget.api.getCustomerContent('news');
+    _liveChannels = widget.api.getCustomerContent('liveChannels');
   }
 
   Future<void> _refresh() async {
     setState(_load);
     try {
-      await Future.wait([_services, _categories, _applications, _homeSections, _homeBanners]);
+      await Future.wait([_services, _categories, _applications, _homeSections, _homeBanners, _newsItems, _liveChannels]);
     } catch (_) {
       // Each tab displays its own retryable error state.
     }
@@ -138,7 +142,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
               children: [
                 _homeTab(),
                 _servicesTab(),
-                _simpleInfoTab(Icons.newspaper_rounded, 'News', 'NiMo च्या ताज्या बातम्या आणि सरकारी अपडेट्स येथे पाहता येतील.'),
+                _newsTab(),
                 _simpleInfoTab(Icons.play_circle_outline_rounded, 'Play', 'NiMo चे व्हिडिओ आणि मार्गदर्शन येथे उपलब्ध होईल.'),
                 const SizedBox.shrink(),
               ],
@@ -167,6 +171,118 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         ],
       ),
     );
+  }
+
+  Widget _newsTab() => RefreshIndicator(
+    onRefresh: _refresh,
+    child: ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        const Text('लाईव्ह चॅनल', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 92,
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: _liveChannels,
+            builder: (context, snapshot) {
+              final items = (snapshot.data ?? []).where((e) => e['payload'] is Map).toList();
+              if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+              if (items.isEmpty) return const Center(child: Text('Admin कडून Live Channel लिंक जोडल्या जातील.'));
+              return ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  final p = Map<String, dynamic>.from(items[index]['payload'] as Map);
+                  return SizedBox(width: 180, child: Card(color: const Color(0xFFFCE4EC), child: ListTile(
+                    leading: const Icon(Icons.live_tv, color: Color(0xFFE91E63)),
+                    title: Text(p['title']?.toString() ?? p['name']?.toString() ?? 'Live Channel', maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: const Text('LIVE'),
+                    onTap: () => _openNewsLink(p['url']?.toString() ?? p['link']?.toString()),
+                  )));
+                },
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 18),
+        const Text('ब्रेकिंग न्यूज', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _newsItems,
+          builder: (context, snapshot) {
+            final items = (snapshot.data ?? []).where((e) {
+              final p = e['payload'];
+              return p is Map && (p['isBreaking'] == true || p['breaking'] == true || p['type'] == 'breaking');
+            }).toList();
+            if (snapshot.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+            if (items.isEmpty) return const Text('सध्या Breaking News उपलब्ध नाही.');
+            return Column(children: items.map((e) => _newsCard(e, breaking: true)).toList());
+          },
+        ),
+        const SizedBox(height: 18),
+        const Text('दिवसभरातील बातम्या', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _newsItems,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (snapshot.hasError) return _errorCard('बातम्या लोड झाल्या नाहीत.');
+            final items = (snapshot.data ?? []).where((e) {
+              final p = e['payload'];
+              return p is Map && p['isBreaking'] != true && p['breaking'] != true && p['type'] != 'breaking';
+            }).toList();
+            if (items.isEmpty) return _emptyCard('Admin कडून किंवा अधिकृत News Feed मधून बातम्या उपलब्ध होतील.');
+            return Column(children: items.map((e) => _newsCard(e)).toList());
+          },
+        ),
+      ],
+    ),
+  );
+
+  Widget _newsCard(Map<String, dynamic> record, {bool breaking = false}) {
+    final raw = record['payload'];
+    final p = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+    final title = p['title']?.toString() ?? p['headline']?.toString() ?? 'बातमी';
+    final publisher = p['publisher']?.toString() ?? p['source']?.toString() ?? p['portal']?.toString() ?? 'मूळ न्यूज पोर्टल';
+    final summary = p['summary']?.toString() ?? p['description']?.toString() ?? '';
+    final image = p['image']?.toString() ?? p['imageUrl']?.toString() ?? '';
+    final time = p['publishedAt']?.toString() ?? p['createdAt']?.toString() ?? '';
+    final link = p['link']?.toString() ?? p['url']?.toString() ?? p['articleUrl']?.toString();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _openNewsLink(link),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (image.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(image, width: 88, height: 82, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 88, height: 82, child: Icon(Icons.newspaper, color: Color(0xFFE91E63))))) else Container(width: 88, height: 82, decoration: BoxDecoration(color: const Color(0xFFFCE4EC), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.newspaper, color: Color(0xFFE91E63), size: 32)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (breaking) const Text('BREAKING', style: TextStyle(color: Color(0xFFE91E63), fontSize: 10, fontWeight: FontWeight.bold)),
+              Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              if (summary.isNotEmpty) ...[const SizedBox(height: 4), Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.black54))],
+              const SizedBox(height: 5),
+              Text('$publisher${time.isEmpty ? '' : ' • $time'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black54)),
+              const SizedBox(height: 4),
+              const Text('मूळ बातमी वाचा  ↗', style: TextStyle(color: Color(0xFFE91E63), fontSize: 11, fontWeight: FontWeight.w600)),
+            ])),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openNewsLink(String? value) async {
+    final uri = value == null ? null : Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('मूळ न्यूज पोर्टलची लिंक उपलब्ध नाही.')));
+      return;
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('बातमी उघडता आली नाही.')));
+    }
   }
 
   Widget _simpleInfoTab(IconData icon, String title, String message) => Center(
