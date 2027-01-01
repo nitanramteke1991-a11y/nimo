@@ -1,6 +1,13 @@
 name: NiMo Play Flutter checks
 
 on:
+  push:
+    branches:
+      - feat/customer-official-website-directory
+    paths:
+      - "lib/staging/customer_dashboard.dart"
+      - "lib/staging/staging_content_screen.dart"
+      - ".github/workflows/nimo-play-flutter-checks.yml"
   pull_request:
     branches:
       - feat/customer-gr-offline-forms
