@@ -249,11 +249,12 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       final configured = custom.map((item) => Map<String, dynamic>.from(item['payload'] as Map)).toList();
       final sections = <Map<String, dynamic>>[];
       for (final fallback in defaults) {
-        final match = configured.where((item) =>
+        final matches = configured.where((item) =>
           item['sectionKey'] == fallback['key'] ||
           item['key'] == fallback['key'] ||
           (item['title']?.toString() ?? '') == fallback['title']
-        ).firstOrNull;
+        ).toList();
+        final match = matches.isEmpty ? null : matches.first;
         if (match != null && (match['visible'] == false || match['isVisible'] == false)) continue;
         sections.add({...fallback, if (match != null) ...match});
       }
@@ -263,7 +264,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         final isDefault = defaults.any((entry) => entry['key'] == key || entry['title'] == title);
         if (!isDefault && item['visible'] != false && item['isVisible'] != false && title.isNotEmpty) sections.add(item);
       }
-      sections.sort((a, b) => ((a['sortOrder'] ?? a['order'] ?? 999) as num).compareTo((b['sortOrder'] ?? b['order'] ?? 999) as num));
+      sections.sort((a, b) => (int.tryParse((a['sortOrder'] ?? a['order'] ?? 999).toString()) ?? 999).compareTo(int.tryParse((b['sortOrder'] ?? b['order'] ?? 999).toString()) ?? 999));
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final section in sections) ...[
           Text(section['title']?.toString() ?? section['name']?.toString() ?? 'सेवा', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
