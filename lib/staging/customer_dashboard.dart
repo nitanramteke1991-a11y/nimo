@@ -8,12 +8,14 @@ import 'package:flutter_pdfview/flutter_pdfview.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:nimo/screens/login/login_screen.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
 import 'package:nimo/staging/customer_language.dart';
 import 'package:nimo/staging/customer_documents.dart';
+import 'package:nimo/staging/customer_play_video.dart';
 
 class CustomerDashboard extends StatefulWidget {
   const CustomerDashboard({required this.api, super.key});
@@ -36,6 +38,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   late Future<List<Map<String, dynamic>>> _liveChannels;
   late Future<List<Map<String, dynamic>>> _governmentResolutions;
   late Future<List<Map<String, dynamic>>> _offlineForms;
+  late Future<List<Map<String, dynamic>>> _shortVideos;
+  int _activePlayIndex = 0;
   String _language = 'मराठी';
 
   String _t({required String mr, required String hi, required String en}) => customerText(_language, mr: mr, hi: hi, en: en);
@@ -56,12 +60,13 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     _liveChannels = widget.api.getCustomerContent('liveChannels');
     _governmentResolutions = widget.api.getCustomerContent('governmentResolutions');
     _offlineForms = widget.api.getCustomerContent('offlineForms');
+    _shortVideos = widget.api.getCustomerContent('shortVideos');
   }
 
   Future<void> _refresh() async {
     setState(_load);
     try {
-      await Future.wait([_services, _categories, _applications, _homeSections, _homeBanners, _newsItems, _liveChannels, _governmentResolutions, _offlineForms]);
+      await Future.wait([_services, _categories, _applications, _homeSections, _homeBanners, _newsItems, _liveChannels, _governmentResolutions, _offlineForms, _shortVideos]);
     } catch (_) {
       // Each tab displays its own retryable error state.
     }
@@ -158,7 +163,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                 _homeTab(),
                 _servicesTab(),
                 _newsTab(),
-                _simpleInfoTab(Icons.play_circle_outline_rounded, 'Play', 'NiMo चे व्हिडिओ आणि मार्गदर्शन येथे उपलब्ध होईल.'),
+                _playTab(),
                 const SizedBox.shrink(),
               ],
             ),
@@ -301,6 +306,40 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('बातमी उघडता आली नाही.')));
     }
   }
+
+  Widget _playTab() => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _shortVideos,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.hasError) return Center(child: _errorCard('व्हिडिओ लोड झाले नाहीत.'));
+      final items = (snapshot.data ?? []).where((record) {
+        final raw = record['payload'];
+        if (raw is! Map) return false;
+        final payload = Map<String, dynamic>.from(raw);
+        final title = customerContentText(payload, 'title', _language);
+        final scheme = customerContentText(payload, 'schemeName', _language);
+        return _searchQuery.isEmpty || '$title $scheme'.toLowerCase().contains(_searchQuery);
+      }).toList();
+      if (items.isEmpty) {
+        return Center(child: _emptyCard('Admin कडून प्रकाशित योजना-विषयक शॉर्ट व्हिडिओ येथे दिसतील.'));
+      }
+      return PageView.builder(
+        key: const PageStorageKey<String>('nimo-play-reels'),
+        scrollDirection: Axis.vertical,
+        itemCount: items.length,
+        onPageChanged: (index) => setState(() => _activePlayIndex = index),
+        itemBuilder: (context, index) => ShortVideoReel(
+          key: ValueKey(items[index]['id']),
+          api: widget.api,
+          record: items[index],
+          language: _language,
+          active: index == _activePlayIndex,
+        ),
+      );
+    },
+  );
 
   Widget _simpleInfoTab(IconData icon, String title, String message) => Center(
     child: Padding(
@@ -918,4 +957,205 @@ class CustomerPdfPreviewScreen extends StatelessWidget {
       pageFling: true,
     ),
   );
+}
+
+
+class ShortVideoReel extends StatefulWidget {
+  const ShortVideoReel({
+    required this.api,
+    required this.record,
+    required this.language,
+    required this.active,
+    super.key,
+  });
+
+  final NimoStagingApi api;
+  final Map<String, dynamic> record;
+  final String language;
+  final bool active;
+
+  @override
+  State<ShortVideoReel> createState() => _ShortVideoReelState();
+}
+
+class _ShortVideoReelState extends State<ShortVideoReel> {
+  VideoPlayerController? _controller;
+  bool _loading = true;
+  String? _error;
+
+  Map<String, dynamic> get _payload {
+    final raw = widget.record['payload'];
+    return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+  }
+
+  String _localized(String key) => customerContentText(_payload, key, widget.language);
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    if (_payload['hasVideo'] != true) {
+      if (mounted) setState(() { _loading = false; });
+      return;
+    }
+    try {
+      final headers = await widget.api.customerVideoHeaders();
+      final controller = VideoPlayerController.networkUrl(
+        widget.api.customerShortVideoUri(widget.record['id']?.toString() ?? ''),
+        httpHeaders: headers,
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+      );
+      _controller = controller;
+      await controller.initialize();
+      await controller.setLooping(true);
+      if (!mounted) return;
+      setState(() { _loading = false; });
+      if (widget.active) await controller.play();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'व्हिडिओ प्ले करता आला नाही.';
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ShortVideoReel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final controller = _controller;
+    if (controller != null && controller.value.isInitialized && oldWidget.active != widget.active) {
+      if (widget.active) {
+        controller.play();
+      } else {
+        controller.pause();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _apply() async {
+    final value = _payload['applyUrl']?.toString() ??
+        _payload['applicationUrl']?.toString() ??
+        _payload['url']?.toString();
+    final uri = customerPlayVideoUri(value);
+    if (uri == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('या योजनेसाठी अर्ज लिंक उपलब्ध नाही.')));
+      return;
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('अर्ज लिंक उघडता आली नाही.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _localized('title').isNotEmpty
+        ? _localized('title')
+        : _localized('schemeName').isNotEmpty ? _localized('schemeName') : 'योजनेची माहिती';
+    final description = _localized('description');
+    final eligibility = _localized('eligibility');
+    final documents = _payload['requiredDocuments'] ?? _payload['documents'];
+    final documentText = documents is List
+        ? documents.where((item) => item != null).join(' • ')
+        : documents?.toString() ?? '';
+    final controller = _controller;
+
+    return ColoredBox(
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (controller != null && controller.value.isInitialized)
+            FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: controller.value.size.width,
+                height: controller.value.size.height,
+                child: VideoPlayer(controller),
+              ),
+            )
+          else
+            const Center(child: Icon(Icons.play_circle_outline, color: Colors.white70, size: 76)),
+          if (_loading)
+            const Center(child: CircularProgressIndicator(color: Colors.white))
+          else if (_error != null)
+            Center(child: Text(_error!, style: const TextStyle(color: Colors.white))),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.black.withValues(alpha: 0.12), Colors.transparent, Colors.black.withValues(alpha: 0.82)],
+                    stops: const [0, 0.35, 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 18,
+            right: 18,
+            bottom: 24,
+            child: SafeArea(
+              top: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: const Color(0xFFE91E63), borderRadius: BorderRadius.circular(20)),
+                    child: const Text('NiMo योजना माहिती', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(description, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                  ],
+                  if (eligibility.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text('पात्रता: $eligibility', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  ],
+                  if (documentText.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text('आवश्यक कागदपत्रे: $documentText', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  ],
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _apply,
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('अर्ज करा'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (controller != null && controller.value.isInitialized)
+            Positioned(
+              right: 14,
+              top: 14,
+              child: IconButton.filledTonal(
+                onPressed: () => setState(() {
+                  controller.value.isPlaying ? controller.pause() : controller.play();
+                }),
+                icon: Icon(controller.value.isPlaying ? Icons.pause : Icons.play_arrow),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
