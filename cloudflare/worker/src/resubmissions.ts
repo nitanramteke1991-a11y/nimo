@@ -12,6 +12,7 @@ export interface ResubmissionRequest {
   status: RequestStatus;
   createdAt: string;
   submittedAt: string | null;
+  responseText: string | null;
 }
 
 interface ApplicationRow {
@@ -30,6 +31,7 @@ interface RequestRow {
   status: RequestStatus;
   created_at: string;
   submitted_at: string | null;
+  response_text: string | null;
 }
 
 function toRecord(row: RequestRow): ResubmissionRequest {
@@ -46,7 +48,8 @@ function toRecord(row: RequestRow): ResubmissionRequest {
     note: row.note,
     status: row.status,
     createdAt: row.created_at,
-    submittedAt: row.submitted_at
+    submittedAt: row.submitted_at,
+    responseText: row.response_text
   };
 }
 
@@ -70,7 +73,7 @@ export async function listResubmissionRequests(
     || (identity.roles.includes("manager_operator") && app.manager_operator_id === identity.uid);
   if (!allowed) throw new ApplicationMutationError("Application access denied", 403, "FORBIDDEN");
   const result = await db.prepare(
-    `SELECT id, application_id, requested_by, missing_items_json, note, status, created_at, submitted_at
+    `SELECT id, application_id, requested_by, missing_items_json, note, status, created_at, submitted_at, response_text
      FROM application_resubmission_requests WHERE application_id = ?
      ORDER BY created_at DESC`
   ).bind(applicationId).all<RequestRow>();
@@ -151,7 +154,8 @@ export async function submitApplicationResubmission(
   db: D1Database,
   identity: AuthContext,
   applicationId: string,
-  requestId: string
+  requestId: string,
+  responseTextInput?: unknown
 ): Promise<{ id: string; status: "submitted"; submittedAt: string }> {
   if (!identity.roles.includes("customer")) {
     throw new ApplicationMutationError("Customer account required", 403, "FORBIDDEN");
@@ -169,12 +173,14 @@ export async function submitApplicationResubmission(
   ).bind(requestId, applicationId).first<{ id: string; created_at: string }>();
   if (!request) throw new ApplicationMutationError("Open resubmission request not found", 404, "NOT_FOUND");
 
+  const responseText = typeof responseTextInput === "string" ? responseTextInput.trim() : "";
+  if (responseText.length > 5000) throw new ApplicationMutationError("Response text must be 5000 characters or fewer", 400, "INVALID_RESPONSE");
   const uploaded = await db.prepare(
     `SELECT id FROM application_documents
      WHERE application_id = ? AND uploaded_by = ? AND document_kind = 'customer_upload'
        AND is_deleted = 0 AND created_at > ? LIMIT 1`
   ).bind(applicationId, identity.uid, request.created_at).first<{ id: string }>();
-  if (!uploaded) {
+  if (!uploaded && !responseText) {
     throw new ApplicationMutationError("Please upload the requested information or documents before submitting", 400, "RESUBMISSION_EMPTY");
   }
 
@@ -183,9 +189,9 @@ export async function submitApplicationResubmission(
   const auditId = crypto.randomUUID();
   const result = await db.batch([
     db.prepare(
-      `UPDATE application_resubmission_requests SET status = 'submitted', submitted_at = ?
+      `UPDATE application_resubmission_requests SET status = 'submitted', submitted_at = ?, response_text = ?
        WHERE id = ? AND application_id = ? AND status = 'requested'`
-    ).bind(now, requestId, applicationId),
+    ).bind(now, responseText || null, requestId, applicationId),
     db.prepare(
       `UPDATE applications SET status = 'assigned', updated_at = ?
        WHERE id = ? AND customer_id = ? AND status = 'correction_required'`
@@ -199,7 +205,7 @@ export async function submitApplicationResubmission(
       `INSERT INTO audit_events
        (id, actor_user_id, action, entity_type, entity_id, details_json, created_at)
        VALUES (?, ?, 'application.resubmission_submitted', 'application', ?, ?, ?)`
-    ).bind(auditId, identity.uid, applicationId, JSON.stringify({ requestId, documentId: uploaded.id }), now),
+    ).bind(auditId, identity.uid, applicationId, JSON.stringify({ requestId, documentId: uploaded?.id ?? null, responseText: responseText || null }), now),
     db.prepare(
       `INSERT INTO notifications
        (id, user_id, application_id, title, body, kind, payload_json, created_at)
