@@ -46,6 +46,12 @@ class _StagingDashboardState extends State<StagingDashboard> {
     if (mounted) _refresh();
   }
 
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => StagingNotificationsScreen(api: widget.api, isAdmin: _isAdmin),
+    ));
+  }
+
   Future<void> _logout() async {
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
@@ -90,6 +96,7 @@ class _StagingDashboardState extends State<StagingDashboard> {
               tooltip: 'Category व्यवस्थापन',
             ),
           ],
+          IconButton(onPressed: _openNotifications, icon: const Icon(Icons.notifications_none), tooltip: 'सूचना'),
           IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
           IconButton(onPressed: _logout, icon: const Icon(Icons.logout), tooltip: 'Logout'),
         ],
@@ -173,6 +180,87 @@ class _StagingDashboardState extends State<StagingDashboard> {
           ),
         ),
       );
+}
+
+class StagingNotificationsScreen extends StatefulWidget {
+  const StagingNotificationsScreen({required this.api, required this.isAdmin, super.key});
+  final NimoStagingApi api;
+  final bool isAdmin;
+
+  @override
+  State<StagingNotificationsScreen> createState() => _StagingNotificationsScreenState();
+}
+
+class _StagingNotificationsScreenState extends State<StagingNotificationsScreen> {
+  late Future<List<Map<String, dynamic>>> _items;
+
+  @override
+  void initState() {
+    super.initState();
+    _items = widget.api.getNotifications();
+  }
+
+  void _reload() => setState(() => _items = widget.api.getNotifications());
+
+  Future<void> _open(Map<String, dynamic> item) async {
+    final id = item['id']?.toString() ?? '';
+    final applicationId = item['applicationId']?.toString() ?? '';
+    try {
+      if (id.isNotEmpty) await widget.api.markNotificationRead(id);
+      if (!mounted) return;
+      if (applicationId.isNotEmpty) {
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => StagingApplicationDetail(
+            applicationId: applicationId,
+            api: widget.api,
+            isAdmin: widget.isAdmin,
+          ),
+        ));
+      }
+    } catch (error) {
+      if (mounted) {
+        final message = error is NimoApiException ? error.message : 'सूचना उघडता आली नाही.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('सूचना'),
+      backgroundColor: const Color(0xFFE91E63),
+      foregroundColor: Colors.white,
+      actions: [IconButton(onPressed: _reload, icon: const Icon(Icons.refresh))],
+    ),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: _items,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Text(snapshot.error is NimoApiException ? (snapshot.error as NimoApiException).message : 'सूचना मिळाल्या नाहीत.'));
+        final items = snapshot.data ?? [];
+        if (items.isEmpty) return const Center(child: Text('सध्या नवीन सूचना नाहीत.'));
+        return ListView.separated(
+          padding: const EdgeInsets.all(12),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 6),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            final unread = item['readAt'] == null;
+            return Card(
+              child: ListTile(
+                leading: Icon(unread ? Icons.notifications_active : Icons.notifications_none, color: unread ? const Color(0xFFE91E63) : Colors.grey),
+                title: Text(item['title']?.toString() ?? 'NiMo सूचना'),
+                subtitle: Text(item['body']?.toString() ?? ''),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(item),
+              ),
+            );
+          },
+        );
+      },
+    ),
+  );
 }
 
 class StagingCatalogScreen extends StatefulWidget {
