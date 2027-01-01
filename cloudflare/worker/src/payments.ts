@@ -79,7 +79,7 @@ export async function handleRazorpayWebhook(db: D1Database, env: PaymentEnv, raw
   const event = JSON.parse(rawBody) as {event?:string;payload?:{payment?:{entity?:{id?:string;order_id?:string;amount?:number;currency?:string;status?:string}}}};
   if (event.event !== "payment.captured") return { received:true, ignored:true };
   const payment = event.payload?.payment?.entity;
-  if (!payment?.id || !payment.order_id || !Number.isSafeInteger(payment.amount) || payment.currency !== "INR") throw new PaymentError("Invalid captured payment payload",400,"INVALID_WEBHOOK");
+  if (!payment?.id || !payment.order_id || payment.status !== "captured" || !Number.isSafeInteger(payment.amount) || payment.currency !== "INR") throw new PaymentError("Invalid captured payment payload",400,"INVALID_WEBHOOK");
   const order = await db.prepare("SELECT * FROM payment_orders WHERE provider = 'razorpay' AND provider_order_id = ? LIMIT 1").bind(payment.order_id).first<Record<string,unknown>>();
   if (!order || order.amount_paise !== payment.amount || order.currency !== payment.currency) throw new PaymentError("Payment does not match the order",409,"PAYMENT_MISMATCH");
   if (order.status === "captured") return { received:true, duplicate:true };
@@ -126,7 +126,7 @@ export async function payApplicationFromWallet(db: D1Database, identity: AuthCon
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new PaymentError("Application fee is not configured",409,"FEE_NOT_CONFIGURED");
   const txnId = crypto.randomUUID(), now = new Date().toISOString();
   const result = await db.batch([
-    db.prepare("INSERT INTO wallet_transactions (id,customer_id,kind,amount_paise,reference_id,description,created_at) SELECT ?,?,'debit',?,?,?,? WHERE EXISTS (SELECT 1 FROM wallet_accounts WHERE customer_id=? AND balance_paise>=?) AND NOT EXISTS (SELECT 1 FROM wallet_transactions WHERE customer_id=? AND reference_id=? AND kind='debit')").bind(txnId,identity.uid,amount,applicationId,"Application payment",now,identity.uid,amount,identity.uid,applicationId),
+    db.prepare("INSERT INTO wallet_transactions (id,customer_id,kind,amount_paise,reference_id,description,created_at) SELECT ?,?,'debit',?,?,?,? WHERE EXISTS (SELECT 1 FROM wallet_accounts WHERE customer_id=? AND balance_paise>=?) AND NOT EXISTS (SELECT 1 FROM wallet_transactions WHERE customer_id=? AND reference_id=? AND kind='debit') AND EXISTS (SELECT 1 FROM applications WHERE id=? AND customer_id=? AND payment_status!='paid')").bind(txnId,identity.uid,amount,applicationId,"Application payment",now,identity.uid,amount,identity.uid,applicationId,applicationId,identity.uid),
     db.prepare("UPDATE wallet_accounts SET balance_paise=balance_paise-?,updated_at=? WHERE customer_id=? AND balance_paise>=? AND EXISTS (SELECT 1 FROM wallet_transactions WHERE id=?)").bind(amount,now,identity.uid,amount,txnId),
     db.prepare("UPDATE applications SET payment_status='paid',updated_at=? WHERE id=? AND customer_id=? AND payment_status!='paid' AND EXISTS (SELECT 1 FROM wallet_transactions WHERE id=?)").bind(now,applicationId,identity.uid,txnId),
     db.prepare("INSERT INTO payments (id,application_id,user_id,provider,amount_paise,currency,status,verified_at,provider_payload_json,created_at) SELECT ?,?,?,'wallet',?,'INR','captured',?,'{}',? WHERE EXISTS (SELECT 1 FROM wallet_transactions WHERE id=?)").bind(crypto.randomUUID(),applicationId,identity.uid,amount,now,now,txnId)
