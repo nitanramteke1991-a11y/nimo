@@ -175,7 +175,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   );
 
   Widget _homeTab() {
-    final banners = [
+    const banners = [
       _HomeBanner(title: 'सर्व सेवा एकाच ठिकाणी!', subtitle: 'सरकारी आणि ऑनलाइन सेवा आता सहज मिळवा.', icon: Icons.apps_rounded, colors: [const Color(0xFFE91E63), const Color(0xFFAD1457)]),
       _HomeBanner(title: 'ऑनलाइन सेवा घरबसल्या', subtitle: 'तुमच्या आवश्यक सेवांसाठी NiMo वापरा.', icon: Icons.phone_android_rounded, colors: [const Color(0xFF6A1B9A), const Color(0xFF8E24AA)]),
       _HomeBanner(title: 'सेवा शोधा आणि अर्ज करा', subtitle: 'सेवा निवडा, माहिती भरा आणि अर्जाची स्थिती पाहा.', icon: Icons.description_rounded, colors: [const Color(0xFF1565C0), const Color(0xFF00838F)]),
