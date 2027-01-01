@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:nimo/screens/login/login_screen.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
 import 'package:nimo/staging/customer_language.dart';
+import 'package:nimo/staging/customer_documents.dart';
 
 class CustomerDashboard extends StatefulWidget {
   const CustomerDashboard({required this.api, super.key});
@@ -26,6 +27,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   late Future<List<Map<String, dynamic>>> _homeBanners;
   late Future<List<Map<String, dynamic>>> _newsItems;
   late Future<List<Map<String, dynamic>>> _liveChannels;
+  late Future<List<Map<String, dynamic>>> _governmentResolutions;
+  late Future<List<Map<String, dynamic>>> _offlineForms;
   String _language = 'मराठी';
 
   String _t({required String mr, required String hi, required String en}) => customerText(_language, mr: mr, hi: hi, en: en);
@@ -44,12 +47,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     _homeBanners = widget.api.getCustomerContent('banners');
     _newsItems = widget.api.getCustomerContent('news');
     _liveChannels = widget.api.getCustomerContent('liveChannels');
+    _governmentResolutions = widget.api.getCustomerContent('governmentResolutions');
+    _offlineForms = widget.api.getCustomerContent('offlineForms');
   }
 
   Future<void> _refresh() async {
     setState(_load);
     try {
-      await Future.wait([_services, _categories, _applications, _homeSections, _homeBanners, _newsItems, _liveChannels]);
+      await Future.wait([_services, _categories, _applications, _homeSections, _homeBanners, _newsItems, _liveChannels, _governmentResolutions, _offlineForms]);
     } catch (_) {
       // Each tab displays its own retryable error state.
     }
@@ -440,6 +445,19 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _customerDocumentCollection(
+            future: _offlineForms,
+            title: _t(mr: 'ऑफलाइन अर्ज व दाखले', hi: 'ऑफलाइन आवेदन व प्रमाणपत्र', en: 'Offline Forms & Certificates'),
+            empty: _t(mr: 'Admin कडून PDF अर्ज उपलब्ध होतील.', hi: 'Admin द्वारा PDF फॉर्म उपलब्ध होंगे।', en: 'PDF forms will appear here when published by Admin.'),
+            icon: Icons.picture_as_pdf_outlined,
+          ),
+          _customerDocumentCollection(
+            future: _governmentResolutions,
+            title: _t(mr: 'शासन निर्णय (GR)', hi: 'शासन निर्णय (GR)', en: 'Government Resolutions (GR)'),
+            empty: _t(mr: 'प्रकाशित शासन निर्णय येथे दिसतील.', hi: 'प्रकाशित शासन निर्णय यहाँ दिखाई देंगे।', en: 'Published Government Resolutions will appear here.'),
+            icon: Icons.account_balance_outlined,
+          ),
+          const SizedBox(height: 8),
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _categories,
             builder: (context, snapshot) {
@@ -474,6 +492,74 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       ),
     );
   }
+
+  Widget _customerDocumentCollection({
+    required Future<List<Map<String, dynamic>>> future,
+    required String title,
+    required String empty,
+    required IconData icon,
+  }) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: future,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator());
+      }
+      if (snapshot.hasError) {
+        return _errorCard('$title लोड झाले नाही.');
+      }
+      final query = _searchQuery;
+      final records = (snapshot.data ?? []).where((record) {
+        final payload = record['payload'];
+        if (payload is! Map) return false;
+        final titleText = customerContentText(Map<String, dynamic>.from(payload), 'title', _language);
+        final description = customerContentText(Map<String, dynamic>.from(payload), 'description', _language);
+        return query.isEmpty || '$titleText $description'.toLowerCase().contains(query);
+      }).toList();
+      final visible = records.where((record) {
+        final payload = Map<String, dynamic>.from(record['payload'] as Map);
+        return customerDocumentUri(
+          payload['pdfUrl']?.toString() ??
+          payload['fileUrl']?.toString() ??
+          payload['sourceUrl']?.toString() ??
+          payload['url']?.toString() ??
+          payload['link']?.toString(),
+        ) != null;
+      }).toList();
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (visible.isEmpty) _emptyCard(empty)
+        else ...visible.map((record) {
+          final payload = Map<String, dynamic>.from(record['payload'] as Map);
+          final name = customerContentText(payload, 'title', _language);
+          final description = customerContentText(payload, 'description', _language);
+          final department = customerContentText(payload, 'department', _language);
+          final uri = customerDocumentUri(
+            payload['pdfUrl']?.toString() ??
+            payload['fileUrl']?.toString() ??
+            payload['sourceUrl']?.toString() ??
+            payload['url']?.toString() ??
+            payload['link']?.toString(),
+          );
+          return Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              leading: Icon(icon, color: const Color(0xFFE91E63)),
+              title: Text(name.isEmpty ? record['id']?.toString() ?? title : name, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text([if (department.isNotEmpty) department, if (description.isNotEmpty) description].join(' • '), maxLines: 2, overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.open_in_new, color: Color(0xFFE91E63)),
+              onTap: uri == null ? null : () async {
+                if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('दस्तऐवज उघडता आला नाही.')));
+                }
+              },
+            ),
+          );
+        }),
+        const SizedBox(height: 14),
+      ]);
+    },
+  );
 
   Widget _serviceTile(Map<String, dynamic> item) {
     final id = item['id']?.toString() ?? '';
