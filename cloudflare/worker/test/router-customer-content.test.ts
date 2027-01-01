@@ -19,7 +19,7 @@ function makeEnv(role = "customer") {
   }));
   return {
     DB: { prepare, batch: vi.fn(async () => []) } as never,
-    FIREBASE_PROJECT_ID: "nimo-staging",
+    FIREBASE_PROJECT_ID: "bwi-nimo",
     FIREBASE_WEB_API_KEY: "test-key",
     ENVIRONMENT: "staging"
   };
