@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
 
 class StagingContentScreen extends StatefulWidget {
@@ -48,6 +49,31 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
       _collection = value;
       _records = widget.api.getAdminContent(value);
     });
+  }
+
+  Future<void> _uploadPdf(Map<String, dynamic> record) async {
+    final id = record['id']?.toString() ?? '';
+    if (id.isEmpty || !['governmentResolutions', 'offlineForms'].contains(_collection)) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('PDF फाईल वाचता आली नाही.');
+      }
+      await widget.api.uploadCustomerContentPdf(_collection, id, bytes, file.name);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PDF खाजगी Staging R2 मध्ये सुरक्षित अपलोड झाली.')));
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF अपलोड झाली नाही: $error')));
+    }
   }
 
   Future<void> _edit({Map<String, dynamic>? record}) async {
@@ -207,7 +233,15 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
                       child: ListTile(
                         title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
                         subtitle: Text('ID: ${item['id']}'),
-                        trailing: const Icon(Icons.edit),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (['governmentResolutions', 'offlineForms'].contains(_collection))
+                            IconButton(
+                              tooltip: 'PDF अपलोड / बदल',
+                              icon: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFFE91E63)),
+                              onPressed: () => _uploadPdf(item),
+                            ),
+                          const Icon(Icons.edit),
+                        ]),
                         onTap: () => _edit(record: item),
                       ),
                     );
