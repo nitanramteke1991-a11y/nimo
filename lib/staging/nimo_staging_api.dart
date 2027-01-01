@@ -320,7 +320,21 @@ class NimoStagingApi {
   }
 
   Future<Map<String, dynamic>> activateFreeSubscription(String planId) async {
-    if (!RegExp(r'^[a-zA-Z0-9_-]{1,120}    String recordId,
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,120}$').hasMatch(planId)) {
+      throw const NimoApiException('अवैध Subscription Plan.');
+    }
+    final payload = await _request(
+      'POST',
+      '/subscriptions/free-activate',
+      body: <String, dynamic>{'planId': planId},
+    );
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('Subscription सक्रिय झाले नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> uploadAdminShortVideo(
+    String recordId,
     Uint8List bytes,
     String fileName,
   ) async {
@@ -337,7 +351,7 @@ class NimoStagingApi {
     late http.Response response;
     try {
       response = await _client.put(
-        _uri('/admin/content/shortVideos/${Uri.encodeComponent(recordId)}/video'),
+        _uri('/admin/content/shortVideos/\${Uri.encodeComponent(recordId)}/video'),
         headers: {
           'authorization': 'Bearer $token',
           'content-type': 'video/mp4',
