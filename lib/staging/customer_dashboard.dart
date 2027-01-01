@@ -916,11 +916,38 @@ class CustomerSubscriptionScreen extends StatefulWidget {
 
 class _CustomerSubscriptionScreenState extends State<CustomerSubscriptionScreen> {
   late Future<List<Map<String, dynamic>>> _plans;
+  late Future<Map<String, dynamic>> _subscription;
+  bool _activating = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _load() {
     _plans = widget.api.getCustomerContent('subscriptionPlans');
+    _subscription = widget.api.getMySubscription();
+  }
+
+  Future<void> _activateFree(String planId) async {
+    if (_activating) return;
+    setState(() => _activating = true);
+    try {
+      await widget.api.activateFreeSubscription(planId);
+      if (!mounted) return;
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('मोफत Subscription सक्रिय झाले.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Subscription सक्रिय झाले नाही: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _activating = false);
+    }
   }
 
   String _localized(Map<String, dynamic> payload, String key) =>
@@ -944,7 +971,7 @@ class _CustomerSubscriptionScreenState extends State<CustomerSubscriptionScreen>
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Text('Subscription Plans लोड झाले नाहीत.'),
-              TextButton(onPressed: () => setState(() => _plans = widget.api.getCustomerContent('subscriptionPlans')), child: const Text('पुन्हा प्रयत्न करा')),
+              TextButton(onPressed: () => setState(_load), child: const Text('पुन्हा प्रयत्न करा')),
             ]),
           ));
         }
@@ -957,30 +984,85 @@ class _CustomerSubscriptionScreenState extends State<CustomerSubscriptionScreen>
               payload['visible'] != false &&
               payload['isActive'] != false;
         }).toList();
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(14),
-                child: Text(
-                  'तुमचा सध्याचा सक्रिय प्लॅन आणि पेमेंट इतिहास दाखवण्यासाठी सुरक्षित सदस्यत्व/पेमेंट सेवा जोडणे आवश्यक आहे. तोपर्यंत येथे फक्त प्रकाशित प्लॅन्सची माहिती दाखवली जाते.',
-                ),
-              ),
-            ),
-            if (plans.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('सध्या कोणतेही प्रकाशित Subscription Plan उपलब्ध नाहीत.', textAlign: TextAlign.center),
-              ),
-            for (final record in plans) _planCard(Map<String, dynamic>.from(record['payload'] as Map)),
-          ],
+        return FutureBuilder<Map<String, dynamic>>(
+          future: _subscription,
+          builder: (context, subscriptionSnapshot) {
+            final data = subscriptionSnapshot.data ?? <String, dynamic>{};
+            final current = data['current'] is Map
+                ? Map<String, dynamic>.from(data['current'] as Map)
+                : null;
+            final history = data['history'] is List
+                ? (data['history'] as List).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+                : <Map<String, dynamic>>[];
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (subscriptionSnapshot.connectionState != ConnectionState.done)
+                  const LinearProgressIndicator(),
+                if (subscriptionSnapshot.hasError)
+                  Card(child: ListTile(
+                    leading: const Icon(Icons.info_outline),
+                    title: const Text('सदस्यत्व माहिती उपलब्ध नाही'),
+                    subtitle: const Text('इंटरनेट तपासून पुन्हा प्रयत्न करा.'),
+                    trailing: IconButton(onPressed: () => setState(_load), icon: const Icon(Icons.refresh)),
+                  )),
+                if (current != null)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('सध्याचा सक्रिय प्लॅन', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 8),
+                        Text(_localized(Map<String, dynamic>.from(current['plan'] is Map ? current['plan'] as Map : {}), 'title').isNotEmpty
+                            ? _localized(Map<String, dynamic>.from(current['plan'] is Map ? current['plan'] as Map : {}), 'title')
+                            : current['planId']?.toString() ?? 'Subscription'),
+                        Text('स्थिती: ${current['status'] ?? '-'}'),
+                        Text('वैध: ${current['startsAt'] ?? '-'} ते ${current['endsAt'] ?? '-'}'),
+                        Text('पेमेंट: ${current['paymentStatus'] ?? '-'}'),
+                      ]),
+                    ),
+                  )
+                else if (!subscriptionSnapshot.hasError)
+                  const Card(child: ListTile(
+                    leading: Icon(Icons.workspace_premium_outlined, color: Color(0xFFE91E63)),
+                    title: Text('सध्या सक्रिय Subscription नाही'),
+                    subtitle: Text('खाली उपलब्ध योजना पाहा.'),
+                  )),
+                const SizedBox(height: 8),
+                const Text('उपलब्ध योजना', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                if (plans.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('सध्या कोणतेही प्रकाशित Subscription Plan उपलब्ध नाहीत.', textAlign: TextAlign.center),
+                  ),
+                for (final record in plans)
+                  _planCard(
+                    Map<String, dynamic>.from(record['payload'] as Map),
+                    record['id']?.toString() ?? '',
+                    current != null,
+                  ),
+                const SizedBox(height: 12),
+                const Text('पेमेंट इतिहास', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                if (history.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: Text('अद्याप Subscription पेमेंट व्यवहार उपलब्ध नाहीत.'),
+                  ),
+                for (final payment in history)
+                  Card(child: ListTile(
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: Text('₹${((payment['amountMinor'] as num?) ?? 0) / 100} • ${payment['status'] ?? '-'}'),
+                    subtitle: Text('${payment['createdAt'] ?? '-'} • ${payment['paymentReference'] ?? ''}'),
+                  )),
+              ],
+            );
+          },
         );
       },
     ),
   );
 
-  Widget _planCard(Map<String, dynamic> payload) {
+  Widget _planCard(Map<String, dynamic> payload, String planId, bool hasActiveSubscription) {
     final title = _localized(payload, 'title').isNotEmpty
         ? _localized(payload, 'title')
         : _localized(payload, 'name').isNotEmpty
@@ -1014,8 +1096,18 @@ class _CustomerSubscriptionScreenState extends State<CustomerSubscriptionScreen>
             ]),
           ),
           const SizedBox(height: 12),
-          const Text('खरेदी / सक्रियकरण सध्या उपलब्ध नाही. पेमेंट सेवा जोडल्यावर हा पर्याय सुरू केला जाईल.',
-            style: TextStyle(color: Colors.black54, fontSize: 12)),
+          if ((num.tryParse(price?.toString() ?? '') ?? -1) == 0)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _activating || hasActiveSubscription || planId.isEmpty
+                    ? null : () => _activateFree(planId),
+                child: Text(_activating ? 'कृपया थांबा...' : hasActiveSubscription ? 'सक्रिय योजना आधीपासून आहे' : 'मोफत योजना सक्रिय करा'),
+              ),
+            )
+          else
+            const Text('ऑनलाइन पेमेंट सुरू करण्यासाठी पेमेंट गेटवे जोडणे बाकी आहे. पेमेंटची पडताळणी होईपर्यंत हा प्लॅन सक्रिय होणार नाही.',
+              style: TextStyle(color: Colors.black54, fontSize: 12)),
         ]),
       ),
     );
