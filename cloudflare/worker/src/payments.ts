@@ -46,8 +46,11 @@ export async function createRazorpayOrder(db: D1Database, env: PaymentEnv, ident
     const app = await db.prepare("SELECT customer_id, payment_status, service_snapshot_json FROM applications WHERE id = ? LIMIT 1").bind(applicationId).first<{customer_id:string;payment_status:string;service_snapshot_json:string}>();
     if (!app || app.customer_id !== identity.uid) throw new PaymentError("Application not found",404,"APPLICATION_NOT_FOUND");
     if (app.payment_status === "paid") throw new PaymentError("Application already paid",409,"ALREADY_PAID");
-    const snap = planPayload(app.service_snapshot_json);
-    const first = Array.isArray(snap) ? (snap[0] as Record<string,unknown> | undefined) : undefined;
+    let first: Record<string, unknown> | undefined;
+    try {
+      const parsed: unknown = JSON.parse(app.service_snapshot_json);
+      if (Array.isArray(parsed) && parsed[0] && typeof parsed[0] === "object") first = parsed[0] as Record<string, unknown>;
+    } catch { /* invalid legacy snapshot is treated as an unconfigured fee */ }
     const serviceId = typeof first?.id === "string" ? first.id : "";
     const service = await db.prepare("SELECT price_paise, discounted_price_paise FROM services WHERE id = ? LIMIT 1").bind(serviceId).first<{price_paise:number|null;discounted_price_paise:number|null}>();
     amountPaise = Number(service?.discounted_price_paise ?? service?.price_paise ?? 0);
@@ -102,4 +105,34 @@ export async function handleRazorpayWebhook(db: D1Database, env: PaymentEnv, raw
   const results = await db.batch(stmts);
   if ((results[0]?.meta?.changes ?? 0) !== 1) return { received:true, duplicate:true };
   return { received:true, captured:true, kind };
+}
+
+export async function getMyWallet(db: D1Database, identity: AuthContext) {
+  customer(identity);
+  const account = await db.prepare("SELECT balance_paise FROM wallet_accounts WHERE customer_id = ? LIMIT 1").bind(identity.uid).first<{balance_paise:number}>();
+  const rows = await db.prepare("SELECT id,kind,amount_paise,reference_id,description,created_at FROM wallet_transactions WHERE customer_id = ? ORDER BY created_at DESC LIMIT 100").bind(identity.uid).all<Record<string,unknown>>();
+  return { balancePaise: Number(account?.balance_paise ?? 0), transactions: rows.results ?? [] };
+}
+export async function payApplicationFromWallet(db: D1Database, identity: AuthContext, applicationId: string) {
+  customer(identity);
+  if (!/^[a-zA-Z0-9_-]{1,120}$/.test(applicationId)) throw new PaymentError("Valid applicationId is required");
+  const app = await db.prepare("SELECT customer_id,payment_status,service_snapshot_json FROM applications WHERE id = ? LIMIT 1").bind(applicationId).first<{customer_id:string;payment_status:string;service_snapshot_json:string}>();
+  if (!app || app.customer_id !== identity.uid) throw new PaymentError("Application not found",404,"APPLICATION_NOT_FOUND");
+  if (app.payment_status === "paid") throw new PaymentError("Application already paid",409,"ALREADY_PAID");
+  let serviceId = "";
+  try { const parsed: unknown = JSON.parse(app.service_snapshot_json); if (Array.isArray(parsed) && typeof parsed[0]?.id === "string") serviceId = parsed[0].id; } catch {}
+  const service = await db.prepare("SELECT price_paise,discounted_price_paise FROM services WHERE id=? LIMIT 1").bind(serviceId).first<{price_paise:number|null;discounted_price_paise:number|null}>();
+  const amount = Number(service?.discounted_price_paise ?? service?.price_paise ?? 0);
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new PaymentError("Application fee is not configured",409,"FEE_NOT_CONFIGURED");
+  const txnId = crypto.randomUUID(), now = new Date().toISOString();
+  const result = await db.batch([
+    db.prepare("INSERT INTO wallet_transactions (id,customer_id,kind,amount_paise,reference_id,description,created_at) SELECT ?,?,'debit',?,?,?,? WHERE EXISTS (SELECT 1 FROM wallet_accounts WHERE customer_id=? AND balance_paise>=?) AND NOT EXISTS (SELECT 1 FROM wallet_transactions WHERE customer_id=? AND reference_id=? AND kind='debit')").bind(txnId,identity.uid,amount,applicationId,"Application payment",now,identity.uid,amount,identity.uid,applicationId),
+    db.prepare("UPDATE wallet_accounts SET balance_paise=balance_paise-?,updated_at=? WHERE customer_id=? AND balance_paise>=? AND EXISTS (SELECT 1 FROM wallet_transactions WHERE id=?)").bind(amount,now,identity.uid,amount,txnId),
+    db.prepare("UPDATE applications SET payment_status='paid',updated_at=? WHERE id=? AND customer_id=? AND payment_status!='paid' AND EXISTS (SELECT 1 FROM wallet_transactions WHERE id=?)").bind(now,applicationId,identity.uid,txnId),
+    db.prepare("INSERT INTO payments (id,application_id,user_id,provider,amount_paise,currency,status,verified_at,provider_payload_json,created_at) SELECT ?,?,?,'wallet',?,'INR','captured',?,'{}',? WHERE EXISTS (SELECT 1 FROM wallet_transactions WHERE id=?)").bind(crypto.randomUUID(),applicationId,identity.uid,amount,now,now,txnId)
+  ]);
+  if ((result[0]?.meta?.changes ?? 0) !== 1 || (result[1]?.meta?.changes ?? 0) !== 1 || (result[2]?.meta?.changes ?? 0) !== 1) {
+    throw new PaymentError("Wallet balance is insufficient or application is already paid",409,"WALLET_PAYMENT_FAILED");
+  }
+  return { applicationId, amountPaise:amount, status:"paid", paidFrom:"wallet" };
 }
