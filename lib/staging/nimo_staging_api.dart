@@ -662,11 +662,13 @@ class NimoStagingApi {
 
   Future<void> submitApplicationResubmission(
     String applicationId,
-    String requestId,
-  ) async {
+    String requestId, {
+    String? responseText,
+  }) async {
     await _request(
       'POST',
       '/applications/${Uri.encodeComponent(applicationId)}/resubmission-requests/${Uri.encodeComponent(requestId)}/submit',
+      body: <String, dynamic>{if (responseText != null && responseText.trim().isNotEmpty) 'responseText': responseText.trim()},
     );
   }
 
