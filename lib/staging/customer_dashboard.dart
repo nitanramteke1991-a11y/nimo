@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:carousel_slider/carousel_slider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:nimo/screens/login/login_screen.dart';
 import 'package:nimo/staging/nimo_staging_api.dart';
@@ -14,6 +16,8 @@ class CustomerDashboard extends StatefulWidget {
 
 class _CustomerDashboardState extends State<CustomerDashboard> {
   int _tab = 0;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
   late Future<List<Map<String, dynamic>>> _services;
   late Future<List<Map<String, dynamic>>> _categories;
   late Future<List<Map<String, dynamic>>> _applications;
@@ -39,6 +43,26 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     }
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openOfficialWebsite() async {
+    final uri = Uri.parse('https://nimo.org.in');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('वेबसाइट उघडता आली नाही.')));
+    }
+  }
+
+  Future<void> _openApplications() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(
+      appBar: AppBar(title: const Text('माझे अर्ज'), backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+      body: _applicationsTab(),
+    )));
+  }
+
   Future<void> _logout() async {
     await GoogleSignIn().signOut();
     await FirebaseAuth.instance.signOut();
@@ -51,70 +75,155 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['NiMo', 'सर्व सेवा', 'माझे अर्ज'];
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8FA),
+      backgroundColor: const Color(0xFFF7F7F9),
       appBar: AppBar(
         backgroundColor: const Color(0xFFE91E63),
         foregroundColor: Colors.white,
-        title: Text(titles[_tab]),
+        title: const Text('NiMo', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
-          IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
-          IconButton(onPressed: _logout, icon: const Icon(Icons.logout), tooltip: 'लॉगआउट'),
+          IconButton(
+            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('नवीन सूचना उपलब्ध झाल्यावर येथे दिसतील.')),
+            ),
+            icon: const Icon(Icons.notifications_none_rounded),
+            tooltip: 'सूचना',
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.account_circle_outlined),
+            tooltip: 'प्रोफाइल',
+            onSelected: (value) {
+              if (value == 'applications') _openApplications();
+              if (value == 'logout') _logout();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'applications', child: ListTile(leading: Icon(Icons.description_outlined), title: Text('माझे अर्ज'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout), title: Text('लॉगआउट'), contentPadding: EdgeInsets.zero)),
+            ],
+          ),
         ],
       ),
-      body: IndexedStack(
-        index: _tab,
+      body: Column(
         children: [
-          _homeTab(),
-          _servicesTab(),
-          _applicationsTab(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'सेवा शोधा...',
+                prefixIcon: const Icon(Icons.search, color: Color(0xFFE91E63)),
+                suffixIcon: _searchQuery.isEmpty ? null : IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () { _searchController.clear(); setState(() => _searchQuery = ''); },
+                ),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                _homeTab(),
+                _servicesTab(),
+                _simpleInfoTab(Icons.newspaper_rounded, 'News', 'NiMo च्या ताज्या बातम्या आणि सरकारी अपडेट्स येथे पाहता येतील.'),
+                _simpleInfoTab(Icons.play_circle_outline_rounded, 'Play', 'NiMo चे व्हिडिओ आणि मार्गदर्शन येथे उपलब्ध होईल.'),
+                const SizedBox.shrink(),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
+        height: 68,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFFCE4EC),
         selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
+        onDestinationSelected: (index) {
+          if (index == 4) {
+            _openOfficialWebsite();
+            return;
+          }
+          setState(() => _tab = index);
+        },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'होम'),
-          NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'सेवा'),
-          NavigationDestination(icon: Icon(Icons.description_outlined), selectedIcon: Icon(Icons.description), label: 'माझे अर्ज'),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view_rounded), label: 'All Services'),
+          NavigationDestination(icon: Icon(Icons.newspaper_outlined), selectedIcon: Icon(Icons.newspaper_rounded), label: 'News'),
+          NavigationDestination(icon: Icon(Icons.play_circle_outline), selectedIcon: Icon(Icons.play_circle), label: 'Play'),
+          NavigationDestination(icon: Icon(Icons.language_outlined), selectedIcon: Icon(Icons.language), label: 'Official Website'),
         ],
       ),
     );
   }
 
+  Widget _simpleInfoTab(IconData icon, String title, String message) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 54, color: const Color(0xFFE91E63)),
+        const SizedBox(height: 12),
+        Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+      ]),
+    ),
+  );
+
   Widget _homeTab() {
+    final banners = [
+      _HomeBanner(title: 'सर्व सेवा एकाच ठिकाणी!', subtitle: 'सरकारी आणि ऑनलाइन सेवा आता सहज मिळवा.', icon: Icons.apps_rounded, colors: [const Color(0xFFE91E63), const Color(0xFFAD1457)]),
+      _HomeBanner(title: 'ऑनलाइन सेवा घरबसल्या', subtitle: 'तुमच्या आवश्यक सेवांसाठी NiMo वापरा.', icon: Icons.phone_android_rounded, colors: [const Color(0xFF6A1B9A), const Color(0xFF8E24AA)]),
+      _HomeBanner(title: 'सेवा शोधा आणि अर्ज करा', subtitle: 'सेवा निवडा, माहिती भरा आणि अर्जाची स्थिती पाहा.', icon: Icons.description_rounded, colors: [const Color(0xFF1565C0), const Color(0xFF00838F)]),
+    ];
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
         children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [Color(0xFFE91E63), Color(0xFFAD1457)]),
-              borderRadius: BorderRadius.circular(18),
+          CarouselSlider(
+            options: CarouselOptions(
+              height: 158,
+              autoPlay: true,
+              autoPlayInterval: const Duration(seconds: 4),
+              autoPlayAnimationDuration: const Duration(milliseconds: 650),
+              enlargeCenterPage: true,
+              viewportFraction: 0.96,
+              enableInfiniteScroll: true,
             ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('NiMo Online Services', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
-                SizedBox(height: 6),
-                Text('सर्व सेवा एकाच ठिकाणी!', style: TextStyle(color: Colors.white, fontSize: 15)),
-                SizedBox(height: 12),
-                Text('सरकारी आणि नागरिक सेवा सहजपणे मिळवा.', style: TextStyle(color: Colors.white70)),
-              ],
-            ),
+            items: banners.map((banner) => Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: banner.colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [BoxShadow(color: banner.colors.first.withOpacity(0.18), blurRadius: 12, offset: const Offset(0, 5))],
+              ),
+              child: Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(banner.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 7),
+                  Text(banner.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.3)),
+                ])),
+                const SizedBox(width: 8),
+                Icon(banner.icon, color: Colors.white.withOpacity(0.92), size: 48),
+              ]),
+            )).toList(),
           ),
           const SizedBox(height: 18),
           const Text('लोकप्रिय सेवा', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
           _servicePreview(),
-          const SizedBox(height: 18),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => setState(() => _tab = 1),
             icon: const Icon(Icons.apps),
             label: const Text('सर्व सेवा पहा'),
+            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE91E63), side: const BorderSide(color: Color(0xFFE91E63))),
           ),
         ],
       ),
@@ -128,7 +237,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         return const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()));
       }
       if (snapshot.hasError) return _errorCard('सेवा लोड झाल्या नाहीत.');
-      final items = (snapshot.data ?? []).take(4).toList();
+      final items = (snapshot.data ?? []).where((item) => (item['name']?.toString().toLowerCase() ?? '').contains(_searchQuery)).take(4).toList();
       if (items.isEmpty) return _emptyCard('सध्या सेवा उपलब्ध नाहीत.');
       return Column(
         children: items.map((item) => _serviceTile(item)).toList(),
@@ -167,8 +276,8 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                 return const Center(child: Padding(padding: EdgeInsets.all(28), child: CircularProgressIndicator()));
               }
               if (snapshot.hasError) return _errorCard('सेवा लोड झाल्या नाहीत. इंटरनेट तपासून पुन्हा प्रयत्न करा.');
-              final items = snapshot.data ?? [];
-              if (items.isEmpty) return _emptyCard('सध्या कोणतीही सक्रिय सेवा उपलब्ध नाही.');
+              final items = (snapshot.data ?? []).where((item) => (item['name']?.toString().toLowerCase() ?? '').contains(_searchQuery) || (item['details']?.toString().toLowerCase() ?? '').contains(_searchQuery)).toList();
+              if (items.isEmpty) return _emptyCard(_searchQuery.isEmpty ? 'सध्या कोणतीही सक्रिय सेवा उपलब्ध नाही.' : 'या नावाची सेवा सापडली नाही.');
               return Column(children: items.map(_serviceTile).toList());
             },
           ),
@@ -259,6 +368,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   Widget _emptyCard(String message) => Card(
     child: Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(message))),
   );
+}
+
+class _HomeBanner {
+  const _HomeBanner({required this.title, required this.subtitle, required this.icon, required this.colors});
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<Color> colors;
 }
 
 class CustomerApplyScreen extends StatefulWidget {
