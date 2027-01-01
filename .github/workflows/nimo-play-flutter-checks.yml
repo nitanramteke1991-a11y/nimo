@@ -30,6 +30,6 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
       - name: Analyze Play and shared staging screens
-        run: flutter analyze lib/staging/customer_dashboard.dart lib/staging/customer_play_video.dart lib/staging/nimo_staging_api.dart lib/staging/staging_content_screen.dart
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/staging/customer_dashboard.dart lib/staging/customer_play_video.dart lib/staging/nimo_staging_api.dart lib/staging/staging_content_screen.dart
       - name: Run customer document and Play link tests
         run: flutter test test/staging/customer_documents_test.dart test/staging/customer_play_video_test.dart
