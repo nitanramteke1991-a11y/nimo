@@ -879,7 +879,6 @@ class CustomerWalletScreen extends StatefulWidget {
 
 class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
   late Future<Map<String, dynamic>> _wallet;
-  late Future<List<Map<String, dynamic>>> _payments;
   NimoRazorpayCheckout? _checkout;
   bool _working = false;
 
@@ -891,7 +890,6 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
 
   void _load() {
     _wallet = widget.api.getMyWallet();
-    _payments = widget.api.getMyPayments();
   }
 
   @override
@@ -997,7 +995,7 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
     body: RefreshIndicator(
       onRefresh: () async {
         setState(_load);
-        try { await Future.wait([_wallet, _payments]); } catch (_) {}
+        try { await _wallet; } catch (_) {}
       },
       child: ListView(
         padding: const EdgeInsets.all(16),
@@ -1016,8 +1014,8 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
                 ));
               }
               final data = snapshot.data ?? {};
-              final balance = data['balancePaise'] ?? data['balanceMinor'] ?? data['balance'] ?? 0;
-              final amount = balance is num && balance > 10000 ? _rupees(balance) : (balance is num ? balance.toStringAsFixed(2) : '0.00');
+              final balance = data['balancePaise'] ?? 0;
+              final amount = _rupees(balance);
               return Card(
                 color: const Color(0xFFFCE4EC),
                 child: Padding(
@@ -1041,23 +1039,30 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
           const SizedBox(height: 8),
           const Text('Wallet व्यवहार', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          FutureBuilder<List<Map<String, dynamic>>>(
-            future: _payments,
+          FutureBuilder<Map<String, dynamic>>(
+            future: _wallet,
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) return const LinearProgressIndicator();
               if (snapshot.hasError) return const Text('व्यवहार इतिहास उपलब्ध नाही. खाली ओढून पुन्हा प्रयत्न करा.');
-              final rows = (snapshot.data ?? []).where((item) =>
-                item['kind'] == 'wallet_topup' || item['type'] == 'wallet_topup' ||
-                item['purpose'] == 'wallet_topup').toList();
+              final rows = (snapshot.data?['transactions'] is List)
+                  ? (snapshot.data!['transactions'] as List).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+                  : <Map<String, dynamic>>[];
               if (rows.isEmpty) return const Card(child: Padding(
                 padding: EdgeInsets.all(18),
                 child: Text('अद्याप Wallet व्यवहार नाहीत.'),
               ));
-              return Column(children: rows.map((item) => Card(child: ListTile(
-                leading: const Icon(Icons.receipt_long_outlined, color: Color(0xFFE91E63)),
-                title: Text('₹${_rupees(item['amountPaise'] ?? item['amount_paise'] ?? item['amountMinor'] ?? 0)}'),
-                subtitle: Text('${item['status'] ?? 'स्थिती उपलब्ध नाही'} • ${item['createdAt'] ?? item['created_at'] ?? ''}'),
-              ))).toList());
+              return Column(children: rows.map((item) {
+                final kind = item['kind']?.toString() ?? 'transaction';
+                final amount = _rupees(item['amount_paise'] ?? 0);
+                final label = kind == 'topup' ? 'Wallet मध्ये जमा' : kind == 'debit' ? 'Wallet मधून खर्च' : kind == 'refund' ? 'परतावा जमा' : 'Wallet समायोजन';
+                final isDebit = kind == 'debit';
+                return Card(child: ListTile(
+                  leading: Icon(isDebit ? Icons.arrow_upward : Icons.arrow_downward, color: isDebit ? Colors.deepOrange : Colors.green),
+                  title: Text(label),
+                  subtitle: Text('${item['description'] ?? item['created_at'] ?? ''}'),
+                  trailing: Text('${isDebit ? '-' : '+'}₹$amount', style: const TextStyle(fontWeight: FontWeight.bold)),
+                ));
+              }).toList());
             },
           ),
           const SizedBox(height: 12),
