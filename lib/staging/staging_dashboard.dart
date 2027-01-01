@@ -621,6 +621,7 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
   late Future<Map<String, dynamic>> _application;
   late Future<List<Map<String, dynamic>>> _documents;
   late Future<List<Map<String, dynamic>>> _managerOperators;
+  late Future<List<Map<String, dynamic>>> _resubmissionRequests;
   bool _saving = false;
   String? _downloadingDocumentId;
   String? _selectedManagerOperatorId;
@@ -630,6 +631,7 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
     super.initState();
     _application = widget.api.getApplication(widget.applicationId);
     _documents = widget.api.getApplicationDocuments(widget.applicationId);
+    _resubmissionRequests = widget.api.getResubmissionRequests(widget.applicationId);
     _managerOperators = widget.isAdmin
         ? widget.api.getManagerOperators()
         : Future.value(<Map<String, dynamic>>[]);
@@ -711,6 +713,84 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
       if (!mounted) return;
       setState(() => _saving = false);
       final message = error is NimoApiException ? error.message : 'स्थिती बदलता आली नाही.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _requestCorrections() async {
+    final itemsController = TextEditingController();
+    final noteController = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('माहिती / कागदपत्र पुन्हा मागवा'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('प्रत्येक अपुरी माहिती किंवा कागदपत्र स्वतंत्र ओळीत लिहा.'),
+              const SizedBox(height: 10),
+              TextField(
+                controller: itemsController,
+                minLines: 3,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'काय अपुरे आहे? *',
+                  hintText: 'उदा. आधार कार्डची मागील बाजू\\nउत्पन्नाचा दाखला',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noteController,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'ग्राहकासाठी सूचना (ऐच्छिक)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ग्राहकाला पाठवा')),
+        ],
+      ),
+    );
+    if (submitted != true || !mounted) {
+      itemsController.dispose();
+      noteController.dispose();
+      return;
+    }
+    final missingItems = itemsController.text.split('\\n').map((item) => item.trim()).where((item) => item.isNotEmpty).toSet().toList();
+    final note = noteController.text.trim();
+    itemsController.dispose();
+    noteController.dispose();
+    if (missingItems.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('किमान एक अपुरी माहिती लिहा.')));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.api.requestApplicationResubmission(
+        widget.applicationId,
+        missingItems: missingItems,
+        note: note.isEmpty ? null : note,
+      );
+      if (!mounted) return;
+      setState(() {
+        _application = widget.api.getApplication(widget.applicationId);
+        _documents = widget.api.getApplicationDocuments(widget.applicationId);
+        _resubmissionRequests = widget.api.getResubmissionRequests(widget.applicationId);
+        _saving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ग्राहकाला पुन्हा कागदपत्रे पाठवण्याची सूचना दिली.')));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      final message = error is NimoApiException ? error.message : 'विनंती पाठवता आली नाही.';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
@@ -913,6 +993,41 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
                                 : const Icon(Icons.download),
                           ),
                         ),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+              if (!widget.isAdmin && ['assigned', 'in_progress'].contains(status)) ...[
+                const Divider(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : _requestCorrections,
+                    icon: const Icon(Icons.assignment_return),
+                    label: const Text('माहिती / कागदपत्र पुन्हा मागवा'),
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+                  ),
+                ),
+              ],
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: _resubmissionRequests,
+                builder: (context, requestSnapshot) {
+                  if (requestSnapshot.connectionState != ConnectionState.done || requestSnapshot.hasError || (requestSnapshot.data ?? []).isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  final requests = requestSnapshot.data!;
+                  return ExpansionTile(
+                    title: const Text('पुन्हा मागवलेल्या माहितीचा इतिहास'),
+                    children: requests.map((request) {
+                      final items = request['missingItems'] is List
+                          ? (request['missingItems'] as List).join(' • ')
+                          : '';
+                      final done = request['status'] == 'submitted';
+                      return ListTile(
+                        leading: Icon(done ? Icons.check_circle : Icons.hourglass_top, color: done ? Colors.green : Colors.orange),
+                        title: Text(items),
+                        subtitle: Text(request['note']?.toString() ?? (done ? 'ग्राहकाने पुन्हा पाठवले' : 'ग्राहकाकडून प्रतीक्षा')),
                       );
                     }).toList(),
                   );
