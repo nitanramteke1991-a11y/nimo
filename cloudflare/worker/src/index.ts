@@ -15,7 +15,7 @@ import { listCustomerContent, CustomerContentError } from "./customer_content";
 import { uploadContentPdf, downloadCustomerContentPdf, ContentMediaError } from "./content_media";
 import { uploadContentVideo, downloadCustomerContentVideo, ContentVideoError } from "./content_video";
 import { getMySubscription, activateFreeSubscription, SubscriptionAccessError } from "./subscriptions";
-import { createRazorpayOrder, handleRazorpayWebhook, getMyWallet, payApplicationFromWallet, PaymentError } from "./payments";
+import { createRazorpayOrder, handleRazorpayWebhook, getMyWallet, getMyPayments, payApplicationFromWallet, PaymentError } from "./payments";
 
 export interface Env {
   DB?: D1Database;
@@ -269,6 +269,18 @@ const worker = {
       }
     }
 
+
+
+    if (pathname === "/payments/me" && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try { return jsonResponse({ data: await getMyPayments(env.DB, auth.identity!) }); }
+      catch (error) {
+        if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "PAYMENT_HISTORY_FAILED", message: "Payment history could not be loaded" } }, 503);
+      }
+    }
 
     if (pathname === "/wallet/me" && request.method === "GET") {
       const auth = await requireIdentity(request, env);
