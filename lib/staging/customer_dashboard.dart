@@ -85,6 +85,12 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     )));
   }
 
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CustomerNotificationsScreen(api: widget.api),
+    ));
+  }
+
   Future<void> _openWallet() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => CustomerWalletScreen(api: widget.api),
@@ -127,9 +133,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(_language, style: const TextStyle(fontWeight: FontWeight.w600)))),
           ),
           IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('नवीन सूचना उपलब्ध झाल्यावर येथे दिसतील.')),
-            ),
+            onPressed: _openNotifications,
             icon: const Icon(Icons.notifications_none_rounded),
             tooltip: 'सूचना',
           ),
@@ -735,6 +739,83 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
 
   Widget _emptyCard(String message) => Card(
     child: Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(message))),
+  );
+}
+
+class CustomerNotificationsScreen extends StatefulWidget {
+  const CustomerNotificationsScreen({required this.api, super.key});
+  final NimoStagingApi api;
+
+  @override
+  State<CustomerNotificationsScreen> createState() => _CustomerNotificationsScreenState();
+}
+
+class _CustomerNotificationsScreenState extends State<CustomerNotificationsScreen> {
+  late Future<List<Map<String, dynamic>>> _notifications;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifications = widget.api.getNotifications();
+  }
+
+  void _reload() => setState(() => _notifications = widget.api.getNotifications());
+
+  Future<void> _openNotification(Map<String, dynamic> item) async {
+    final notificationId = item['id']?.toString() ?? '';
+    final applicationId = item['applicationId']?.toString() ?? '';
+    try {
+      if (notificationId.isNotEmpty) await widget.api.markNotificationRead(notificationId);
+      if (!mounted) return;
+      if (applicationId.isNotEmpty) {
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => CustomerApplicationDetailScreen(api: widget.api, applicationId: applicationId),
+        ));
+      } else {
+        _reload();
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error is NimoApiException ? error.message : 'सूचना उघडता आली नाही.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('सूचना'),
+      backgroundColor: const Color(0xFFE91E63),
+      foregroundColor: Colors.white,
+      actions: [IconButton(onPressed: _reload, icon: const Icon(Icons.refresh))],
+    ),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: _notifications,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Text(snapshot.error is NimoApiException ? (snapshot.error as NimoApiException).message : 'सूचना मिळाल्या नाहीत.'));
+        final items = snapshot.data ?? [];
+        if (items.isEmpty) return const Center(child: Text('सध्या नवीन सूचना नाहीत.'));
+        return ListView.separated(
+          padding: const EdgeInsets.all(12),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 6),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            final unread = item['readAt'] == null;
+            return Card(
+              child: ListTile(
+                leading: Icon(unread ? Icons.notifications_active : Icons.notifications_none, color: unread ? const Color(0xFFE91E63) : Colors.grey),
+                title: Text(item['title']?.toString() ?? 'NiMo सूचना'),
+                subtitle: Text(item['body']?.toString() ?? ''),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openNotification(item),
+              ),
+            );
+          },
+        );
+      },
+    ),
   );
 }
 
