@@ -11,6 +11,8 @@ import 'package:nimo/providers/application_provider.dart';
 import 'package:nimo/providers/user_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'package:nimo/staging/nimo_staging_api.dart';
+import 'package:nimo/staging/nimo_razorpay_checkout.dart';
 
 // Razorpay Constants
 class RazorpayConstants {
@@ -42,6 +44,7 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
   String errorMessage = ''; // to display error messages
   late Razorpay _razorpay;
   String? orderId;
+  NimoRazorpayCheckout? _stagingCheckout;
 
   @override
   void initState() {
@@ -57,8 +60,9 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
 
   @override
   void dispose() {
-    super.dispose();
+    _stagingCheckout?.dispose();
     _razorpay.clear();
+    super.dispose();
   }
 
   Future<String> createFirebasePaymentDocument() async {
@@ -72,6 +76,16 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
   }
 
   void _handlePaymentSuccess(PaymentSuccessResponse response) async {
+    if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
+      if (!mounted) return;
+      setState(() {
+        isSuccess = true;
+        isProcessing = false;
+        paymentId = response.paymentId ?? '';
+        errorMessage = 'पेमेंट मिळाले आहे. सर्व्हर पडताळणी सुरू आहे.';
+      });
+      return;
+    }
     final userDoc = FirebaseFirestore.instance
         .collection('users')
         .doc(FirebaseAuth.instance.currentUser!.uid);
@@ -147,6 +161,14 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
+    if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
+      if (!mounted) return;
+      setState(() {
+        isProcessing = false;
+        errorMessage = 'पेमेंट अयशस्वी: ${response.message ?? 'कृपया पुन्हा प्रयत्न करा.'}';
+      });
+      return;
+    }
     setState(() {
       isProcessing = false;
       errorMessage = "Payment failed: ${response.message}"; // Display the error
@@ -192,10 +214,32 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
 
   pay() async {
     if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
-      setState(() {
-        isProcessing = false;
-        errorMessage = 'Payments are disabled in Staging builds.';
-      });
+      try {
+        final api = NimoStagingApi();
+        final order = await api.createRazorpayOrder(
+          kind: widget.addPaymentToWallet ? 'wallet_topup' : 'application',
+          amountRupees: widget.addPaymentToWallet ? widget.amount : null,
+          applicationId: widget.addPaymentToWallet ? null : widget.application?.id,
+        );
+        _stagingCheckout?.dispose();
+        _stagingCheckout = NimoRazorpayCheckout(
+          onSuccess: (response) => _handlePaymentSuccess(response),
+          onFailure: (response) => _handlePaymentError(response),
+          onExternalWallet: _handleExternalWallet,
+        );
+        await _stagingCheckout!.openOrder(
+          order,
+          description: widget.addPaymentToWallet ? 'NiMo Wallet Top-up' : 'NiMo Service Payment',
+        );
+        if (!mounted) return;
+        setState(() => isProcessing = false);
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          isProcessing = false;
+          errorMessage = 'पेमेंट सुरू झाले नाही: $error';
+        });
+      }
       return;
     }
     try {
