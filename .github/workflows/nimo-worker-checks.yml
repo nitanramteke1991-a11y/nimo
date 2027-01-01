@@ -7,6 +7,7 @@ on:
     branches:
       - feature/cloudflare-data-migration
       - feat/customer-profile-applications-subscription-wallet
+      - feat/manager-operator-resubmission-flow
     paths:
       - "cloudflare/worker/**"
       - ".github/workflows/nimo-worker-checks.yml"
