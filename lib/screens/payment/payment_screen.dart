@@ -103,21 +103,30 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
     if (_isSubscription) {
       final result = await _api.getMySubscription();
       final current = result['current'];
-      return current is Map &&
+      final history = (result['history'] as List? ?? const [])
+          .whereType<Map>();
+      final matchingPayment = history.any((payment) =>
+          payment['providerOrderId'] == _orderId &&
+          payment['status'] == 'captured');
+      return matchingPayment && current is Map &&
           current['planId'] == widget.subscriptionPlanId &&
           current['paymentStatus'] == 'paid' &&
           current['status'] == 'active';
     }
+    final payments = await _api.getMyPayments();
+    final matchingPayment = payments.any((payment) =>
+        payment['provider_order_id'] == _orderId &&
+        payment['status'] == 'captured' &&
+        (_isWalletTopUp
+            ? payment['application_id'] == null
+            : payment['application_id'] == widget.application?.id));
+    if (!matchingPayment) return false;
     if (_isWalletTopUp) {
       final wallet = await _api.getMyWallet();
       final current = (wallet['balancePaise'] as num?)?.toInt() ?? 0;
       return current >= (_walletBalanceBeforePaise ?? current) + widget.amount * 100;
     }
-    final payments = await _api.getMyPayments();
-    return payments.any((payment) =>
-        payment['provider_order_id'] == _orderId &&
-        payment['status'] == 'captured' &&
-        payment['application_id'] == widget.application?.id);
+    return true;
   }
 
   Future<void> _handlePaymentSuccess(PaymentSuccessResponse response) async {
