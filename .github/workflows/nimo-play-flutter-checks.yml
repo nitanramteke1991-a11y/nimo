@@ -4,9 +4,11 @@ on:
   pull_request:
     branches:
       - feat/customer-gr-offline-forms
+      - feat/customer-play-short-videos
     paths:
       - "lib/staging/customer_dashboard.dart"
       - "lib/staging/customer_play_video.dart"
+      - "lib/staging/customer_documents.dart"
       - "lib/staging/nimo_staging_api.dart"
       - "lib/staging/staging_content_screen.dart"
       - "pubspec.yaml"
