@@ -21,6 +21,9 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   late Future<List<Map<String, dynamic>>> _services;
   late Future<List<Map<String, dynamic>>> _categories;
   late Future<List<Map<String, dynamic>>> _applications;
+  late Future<List<Map<String, dynamic>>> _homeSections;
+  late Future<List<Map<String, dynamic>>> _homeBanners;
+  String _language = 'मराठी';
 
   @override
   void initState() {
@@ -32,12 +35,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     _services = widget.api.getCustomerCatalog('services');
     _categories = widget.api.getCustomerCatalog('categories');
     _applications = widget.api.getApplications();
+    _homeSections = widget.api.getCustomerContent('homeSections');
+    _homeBanners = widget.api.getCustomerContent('banners');
   }
 
   Future<void> _refresh() async {
     setState(_load);
     try {
-      await Future.wait([_services, _categories, _applications]);
+      await Future.wait([_services, _categories, _applications, _homeSections, _homeBanners]);
     } catch (_) {
       // Each tab displays its own retryable error state.
     }
@@ -82,6 +87,16 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         foregroundColor: Colors.white,
         title: const Text('NiMo', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
+          PopupMenuButton<String>(
+            tooltip: 'भाषा निवडा',
+            onSelected: (value) => setState(() => _language = value),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'मराठी', child: Text('मराठी')),
+              PopupMenuItem(value: 'हिंदी', child: Text('हिंदी')),
+              PopupMenuItem(value: 'English', child: Text('English')),
+            ],
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(_language, style: const TextStyle(fontWeight: FontWeight.w600)))),
+          ),
           IconButton(
             onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('नवीन सूचना उपलब्ध झाल्यावर येथे दिसतील.')),
@@ -145,7 +160,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         selectedIndex: _tab,
         onDestinationSelected: (index) {
           if (index == 4) {
-            _openOfficialWebsite();
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OfficialWebsiteDirectoryScreen()));
             return;
           }
           setState(() => _tab = index);
@@ -185,6 +200,20 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
         children: [
+          _adminManagedBanners(),
+          const SizedBox(height: 18),
+          _adminManagedHomeSections(),
+          const SizedBox(height: 18),
+          _walletAndSubscriptionShortcuts(),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _tab = 1),
+            icon: const Icon(Icons.apps),
+            label: const Text('सर्व सेवा पहा'),
+            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE91E63), side: const BorderSide(color: Color(0xFFE91E63))),
+          ),
+          /* Legacy static carousel retained as a fallback inside _adminManagedBanners. */
+          /*
           CarouselSlider(
             options: CarouselOptions(
               height: 158,
@@ -218,17 +247,80 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           const Text('लोकप्रिय सेवा', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
           _servicePreview(),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => setState(() => _tab = 1),
-            icon: const Icon(Icons.apps),
-            label: const Text('सर्व सेवा पहा'),
-            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE91E63), side: const BorderSide(color: Color(0xFFE91E63))),
-          ),
+          */
         ],
       ),
     );
   }
+
+  Widget _adminManagedBanners() => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _homeBanners,
+    builder: (context, snapshot) {
+      final published = (snapshot.data ?? []).where((item) {
+        final payload = item['payload'];
+        return payload is Map && payload['isPublished'] == true;
+      }).toList();
+      if (published.isEmpty) {
+        return CarouselSlider(
+          options: CarouselOptions(height: 158, autoPlay: true, autoPlayInterval: const Duration(seconds: 4), autoPlayAnimationDuration: const Duration(milliseconds: 650), enlargeCenterPage: true, viewportFraction: 0.96, enableInfiniteScroll: true),
+          items: const [
+            _HomeBanner(title: 'सर्व सेवा एकाच ठिकाणी!', subtitle: 'सरकारी आणि ऑनलाइन सेवा आता सहज मिळवा.', icon: Icons.apps_rounded, colors: [Color(0xFFE91E63), Color(0xFFAD1457)]),
+            _HomeBanner(title: 'ऑनलाइन सेवा घरबसल्या', subtitle: 'तुमच्या आवश्यक सेवांसाठी NiMo वापरा.', icon: Icons.phone_android_rounded, colors: [Color(0xFF6A1B9A), Color(0xFF8E24AA)]),
+            _HomeBanner(title: 'सेवा शोधा आणि अर्ज करा', subtitle: 'सेवा निवडा, माहिती भरा आणि अर्जाची स्थिती पाहा.', icon: Icons.description_rounded, colors: [Color(0xFF1565C0), Color(0xFF00838F)]),
+          ].map((banner) => _bannerCard(banner.title, banner.subtitle, icon: banner.icon, colors: banner.colors)).toList(),
+        );
+      }
+      return CarouselSlider(
+        options: CarouselOptions(height: 158, autoPlay: published.length > 1, autoPlayInterval: const Duration(seconds: 4), autoPlayAnimationDuration: const Duration(milliseconds: 650), enlargeCenterPage: true, viewportFraction: 0.96, enableInfiniteScroll: published.length > 1),
+        items: published.map((record) {
+          final p = Map<String, dynamic>.from(record['payload'] as Map);
+          return _bannerCard(p['title']?.toString() ?? 'NiMo', p['subtitle']?.toString() ?? p['description']?.toString() ?? '', imageUrl: p['imageUrl']?.toString() ?? p['image']?.toString(), linkUrl: p['linkUrl']?.toString() ?? p['targetUrl']?.toString());
+        }).toList(),
+      );
+    },
+  );
+
+  Widget _bannerCard(String title, String subtitle, {IconData icon = Icons.campaign_rounded, List<Color> colors = const [Color(0xFFE91E63), Color(0xFFAD1457)], String? imageUrl, String? linkUrl}) => GestureDetector(
+    onTap: linkUrl == null || linkUrl.isEmpty ? null : () async { final uri = Uri.tryParse(linkUrl); if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) await launchUrl(uri, mode: LaunchMode.externalApplication); },
+    child: Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(gradient: imageUrl == null || imageUrl.isEmpty ? LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight) : null, color: imageUrl == null || imageUrl.isEmpty ? null : Colors.black12, image: imageUrl == null || imageUrl.isEmpty ? null : DecorationImage(image: NetworkImage(imageUrl), fit: BoxFit.cover, onError: (_, __) {}), borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: colors.first.withOpacity(0.18), blurRadius: 12, offset: const Offset(0, 5))]), child: Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold, shadows: [Shadow(blurRadius: 5, color: Colors.black54)])), const SizedBox(height: 7), Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.3, shadows: [Shadow(blurRadius: 5, color: Colors.black54)]))])), if (imageUrl == null || imageUrl.isEmpty) Icon(icon, color: Colors.white.withOpacity(0.92), size: 48)])),
+  );
+
+  Widget _adminManagedHomeSections() => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _homeSections,
+    builder: (context, snapshot) {
+      final custom = (snapshot.data ?? []).where((item) => item['payload'] is Map && (item['payload'] as Map)['isPublished'] == true && (item['payload'] as Map)['visible'] != false).toList();
+      const defaults = ['आता चालू असलेल्या योजना', 'सर्वात जास्त लाभ घेतलेल्या योजना', 'नोकरीविषयक'];
+      final sections = custom.isEmpty ? defaults.map((title) => <String, dynamic>{'title': title}).toList() : custom.map((item) => Map<String, dynamic>.from(item['payload'] as Map)).toList();
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final section in sections) ...[
+          Text(section['title']?.toString() ?? section['name']?.toString() ?? 'सेवा', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          _sectionServiceCards(section),
+          const SizedBox(height: 18),
+        ],
+      ]);
+    },
+  );
+
+  Widget _sectionServiceCards(Map<String, dynamic> section) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _services,
+    builder: (context, snapshot) {
+      final all = snapshot.data ?? [];
+      final ids = (section['serviceIds'] is List ? section['serviceIds'] as List : section['schemeIds'] is List ? section['schemeIds'] as List : const []).map((e) => e.toString()).toSet();
+      final title = (section['title'] ?? section['name'] ?? '').toString().toLowerCase();
+      final items = ids.isNotEmpty ? all.where((e) => ids.contains(e['id']?.toString())).toList() : all.where((e) { final hay = '${e['name'] ?? ''} ${e['details'] ?? ''}'.toLowerCase(); if (title.contains('नोकरी')) return hay.contains('नोकरी') || hay.contains('job') || hay.contains('भरती'); if (title.contains('लाभ')) return true; return hay.contains('योजना') || hay.contains('scheme'); }).take(4).toList();
+      if (snapshot.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+      if (items.isEmpty) return _emptyCard('या विभागासाठी सेवा Admin कडून जोडल्या जातील.');
+      return Column(children: items.take(4).map(_serviceTile).toList());
+    },
+  );
+
+  Widget _walletAndSubscriptionShortcuts() => Row(children: [
+    Expanded(child: Card(child: ListTile(leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFE91E63)), title: const Text('My Wallet'), subtitle: const Text('वॉलेट'), onTap: () => _showComingSoon('My Wallet')))),
+    Expanded(child: Card(child: ListTile(leading: const Icon(Icons.workspace_premium_outlined, color: Color(0xFFE91E63)), title: const Text('My Subscription'), subtitle: const Text('सदस्यत्व योजना'), onTap: () => _showComingSoon('My Subscription')))),
+  ]);
+
+  void _showComingSoon(String feature) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$feature सुविधा पुढील टप्प्यात जोडली जाईल.')));
 
   Widget _servicePreview() => FutureBuilder<List<Map<String, dynamic>>>(
     future: _services,
