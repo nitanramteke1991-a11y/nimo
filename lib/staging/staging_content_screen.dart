@@ -66,7 +66,7 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
       if (bytes == null || bytes.isEmpty) {
         throw Exception('PDF फाईल वाचता आली नाही.');
       }
-      await widget.api.uploadCustomerContentPdf(_collection, id, bytes, file.name);
+      await widget.api.uploadAdminContentPdf(_collection, id, bytes, file.name);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PDF खाजगी Staging R2 मध्ये सुरक्षित अपलोड झाली.')));
       _reload();
