@@ -14,6 +14,7 @@ on:
       - ".github/workflows/nimo-play-flutter-checks.yml"
   pull_request:
     branches:
+      - feat/customer-razorpay-wallet-subscription-ui
       - feat/customer-gr-offline-forms
       - feat/customer-play-short-videos
       - feat/customer-official-website-directory
