@@ -7,6 +7,7 @@ on:
     branches:
       - feat/nimo-staging-admin-manager-apps
       - feat/nimo-customer-api-foundation
+      - feat/customer-razorpay-wallet-subscription-ui
   pull_request:
     branches:
       - feature/cloudflare-data-migration
