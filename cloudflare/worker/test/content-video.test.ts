@@ -40,14 +40,14 @@ describe("private Play video media", () => {
   });
 
   it("serves published videos only to customers and supports byte ranges", async () => {
-    const f = setup({ title: "Video", isPublished: true, privateMedia: { storageKey: "content/shortVideos/video-1/secure.mp4", fileName: "scheme.mp4" } });
+    const f = setup({ title: "Video", isPublished: true, privateMedia: { videoStorageKey: "content/shortVideos/video-1/secure.mp4", videoFileName: "scheme.mp4" } });
     const result = await downloadCustomerContentVideo(f.db, f.bucket, customer, "video-1", "bytes=0-7");
     expect(result).toMatchObject({ status: 206, contentRange: "bytes 0-7/16", contentLength: 8 });
     expect(f.get).toHaveBeenCalledWith("content/shortVideos/video-1/secure.mp4", { range: { offset: 0, length: 8 } });
   });
 
   it("hides drafts and denies non-customers", async () => {
-    const draft = setup({ title: "Draft", isPublished: false, privateMedia: { storageKey: "content/shortVideos/video-1/a.mp4" } });
+    const draft = setup({ title: "Draft", isPublished: false, privateMedia: { videoStorageKey: "content/shortVideos/video-1/a.mp4" } });
     await expect(downloadCustomerContentVideo(draft.db, draft.bucket, customer, "video-1")).rejects.toMatchObject({ status: 404 });
     const denied = setup();
     await expect(downloadCustomerContentVideo(denied.db, denied.bucket, manager, "video-1")).rejects.toMatchObject({ status: 403 });
