@@ -216,7 +216,10 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
   }
 
   Future<void> _edit({Map<String, dynamic>? record}) async {
-    if (_collection == 'shortVideos') return _editShortVideo(record: record);
+    if (_collection == 'shortVideos') {
+      await _editShortVideo(record: record);
+      return;
+    }
     final idController = TextEditingController(
       text: record?['id']?.toString() ??
           (_collection == 'newsBanners' ? 'youtubeVideos' : 'news-${DateTime.now().millisecondsSinceEpoch}'),
