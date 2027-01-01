@@ -31,11 +31,12 @@ function makeDb(options: {
         first: async () => sql.includes("legacy_content")
           ? options.plan === undefined ? freePlan : options.plan
           : options.current ?? null,
-        all: async () => ({ results: options.history ?? [] })
+        all: async () => ({ results: options.history ?? [] }),
+        run: async () => ({ meta: { changes: 1 } })
       })
     };
   });
-  const batch = vi.fn(async (_statements: unknown[]) => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }]);
+  const batch = vi.fn(async (_statements: unknown[]) => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { meta: { changes: 1 } }]);
   return { db: { prepare, batch } as never, prepare, batch, calls };
 }
 
@@ -77,7 +78,7 @@ describe("customer subscriptions", () => {
     expect(result).toMatchObject({ customerId: "customer-1", planId: "basic-free", paymentStatus: "not_required", status: "active" });
     expect(result.endsAt).toBe("2027-01-31T00:00:00.000Z");
     expect(batch).toHaveBeenCalledOnce();
-    expect(batch.mock.calls[0][0]).toHaveLength(2);
+    expect(batch.mock.calls[0][0]).toHaveLength(3);
   });
 
   it("never activates a paid plan through the free-plan endpoint", async () => {
