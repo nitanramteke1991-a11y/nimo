@@ -15,6 +15,7 @@ import { listCustomerContent, CustomerContentError } from "./customer_content";
 import { uploadContentPdf, downloadCustomerContentPdf, ContentMediaError } from "./content_media";
 import { uploadContentVideo, downloadCustomerContentVideo, ContentVideoError } from "./content_video";
 import { getMySubscription, activateFreeSubscription, SubscriptionAccessError } from "./subscriptions";
+import { createRazorpayOrder, handleRazorpayWebhook, getMyWallet, getMyPayments, payApplicationFromWallet, PaymentError } from "./payments";
 
 export interface Env {
   DB?: D1Database;
@@ -22,6 +23,9 @@ export interface Env {
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_WEB_API_KEY?: string;
   ENVIRONMENT?: string;
+  RAZORPAY_KEY_ID?: string;
+  RAZORPAY_KEY_SECRET?: string;
+  RAZORPAY_WEBHOOK_SECRET?: string;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -249,6 +253,70 @@ const worker = {
       } catch (error) {
         if (error instanceof ContentVideoError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
         return jsonResponse({ error: { code: "VIDEO_DOWNLOAD_FAILED", message: "Video could not be retrieved" } }, 503);
+      }
+    }
+
+
+    if (pathname === "/webhooks/razorpay" && request.method === "POST") {
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try {
+        const raw = await request.text();
+        const result = await handleRazorpayWebhook(env.DB, env, raw, request.headers.get("x-razorpay-signature"));
+        return jsonResponse({ data: result });
+      } catch (error) {
+        if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "WEBHOOK_PROCESSING_FAILED", message: "Webhook could not be processed" } }, 500);
+      }
+    }
+
+
+
+    if (pathname === "/payments/me" && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try { return jsonResponse({ data: await getMyPayments(env.DB, auth.identity!) }); }
+      catch (error) {
+        if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "PAYMENT_HISTORY_FAILED", message: "Payment history could not be loaded" } }, 503);
+      }
+    }
+
+    if (pathname === "/wallet/me" && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try { return jsonResponse({ data: await getMyWallet(env.DB, auth.identity!) }); }
+      catch (error) {
+        if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "WALLET_READ_FAILED", message: "Wallet could not be loaded" } }, 503);
+      }
+    }
+    if (pathname === "/wallet/pay-application" && request.method === "POST") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      const body = await readJsonBody(request);
+      if (!body || typeof body.applicationId !== "string") return jsonResponse({ error: { code: "BAD_REQUEST", message: "applicationId is required" } }, 400);
+      try { return jsonResponse({ data: await payApplicationFromWallet(env.DB, auth.identity!, body.applicationId) }); }
+      catch (error) {
+        if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "WALLET_PAYMENT_FAILED", message: "Wallet payment could not be completed" } }, 503);
+      }
+    }
+
+    if (pathname === "/payments/order" && request.method === "POST") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      const body = await readJsonBody(request);
+      if (!body) return jsonResponse({ error: { code: "BAD_REQUEST", message: "A JSON object is required" } }, 400);
+      try {
+        const data = await createRazorpayOrder(env.DB, env, auth.identity!, body);
+        return jsonResponse({ data }, 201);
+      } catch (error) {
+        if (error instanceof PaymentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "PAYMENT_ORDER_FAILED", message: "Payment order could not be created" } }, 502);
       }
     }
 
