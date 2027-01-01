@@ -118,7 +118,14 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
           if (_collection == 'newsBanners') 'secondTitle': '',
           if (_collection == 'newsBanners') 'banners': <dynamic>[],
           if (_collection == 'newsBanners') 'onlyImages': <dynamic>[],
-          if (['homeSections', 'liveChannels', 'governmentResolutions', 'offlineForms', 'shortVideos', 'officialWebsites', 'subscriptionPlans', 'supportPages', 'referralSettings'].contains(_collection)) 'isPublished': false,
+          if (_collection == 'shortVideos') 'title': '',
+          if (_collection == 'shortVideos') 'schemeName': '',
+          if (_collection == 'shortVideos') 'description': '',
+          if (_collection == 'shortVideos') 'eligibility': '',
+          if (_collection == 'shortVideos') 'requiredDocuments': <String>[],
+          if (_collection == 'shortVideos') 'applyUrl': '',
+          if (_collection == 'shortVideos') 'isPublished': false,
+          if (['homeSections', 'liveChannels', 'governmentResolutions', 'offlineForms', 'officialWebsites', 'subscriptionPlans', 'supportPages', 'referralSettings'].contains(_collection)) 'isPublished': false,
         },
       ),
     );
@@ -196,7 +203,7 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('बॅनर आणि बातम्या'),
+        title: const Text('सामग्री व्यवस्थापन'),
         backgroundColor: const Color(0xFFE91E63),
         foregroundColor: Colors.white,
         actions: [
@@ -255,7 +262,9 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
                     return Card(
                       child: ListTile(
                         title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        subtitle: Text('ID: ${item['id']}'),
+                        subtitle: Text(_collection == 'shortVideos'
+                            ? 'ID: ${item['id']} • ${data is Map && data['hasVideo'] == true ? 'व्हिडिओ अपलोड आहे' : 'व्हिडिओ अपलोड बाकी'}'
+                            : 'ID: ${item['id']}'),
                         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                           if (['governmentResolutions', 'offlineForms'].contains(_collection))
                             IconButton(
