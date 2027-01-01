@@ -12,6 +12,7 @@ import { uploadCatalogMedia, downloadCatalogMedia, CatalogMediaError } from "./c
 import { listAdminContent, getAdminContent, saveAdminContent, AdminContentError } from "./admin_content";
 import { listCustomerCatalog, createCustomerApplication, CustomerCatalogError } from "./customer_catalog";
 import { listCustomerContent, CustomerContentError } from "./customer_content";
+import { uploadContentPdf, downloadCustomerContentPdf, ContentMediaError } from "./content_media";
 
 export interface Env {
   DB?: D1Database;
@@ -143,6 +144,57 @@ const worker = {
       } catch (error) {
         if (error instanceof AdminContentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
         return jsonResponse({ error: { code: "CONTENT_SERVICE_ERROR", message: "Content request could not be completed" } }, 503);
+      }
+    }
+
+    const adminContentPdfMatch = /^\/admin\/content\/([a-zA-Z0-9_-]+)\/([^/]+)\/pdf$/.exec(pathname);
+    if (adminContentPdfMatch && request.method === "PUT") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB || !env.DOCUMENTS) return jsonResponse({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: "PDF service temporarily unavailable" } }, 503);
+      let recordId: string;
+      try { recordId = decodeURIComponent(adminContentPdfMatch[2]); }
+      catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid content record ID" } }, 400); }
+      const size = Number(request.headers.get("content-length") ?? "0");
+      if (!Number.isSafeInteger(size) || size < 5 || size > 15 * 1024 * 1024) {
+        return jsonResponse({ error: { code: "FILE_SIZE_INVALID", message: "PDF must be between 5 bytes and 15 MB" } }, 413);
+      }
+      if ((request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() !== "application/pdf") {
+        return jsonResponse({ error: { code: "FILE_TYPE_UNSUPPORTED", message: "Only PDF files are allowed" } }, 415);
+      }
+      try {
+        const bytes = await request.arrayBuffer();
+        if (bytes.byteLength !== size) return jsonResponse({ error: { code: "FILE_SIZE_MISMATCH", message: "PDF size does not match Content-Length" } }, 400);
+        const result = await uploadContentPdf(env.DB, env.DOCUMENTS, auth.identity!, adminContentPdfMatch[1], recordId, bytes, request.headers.get("x-file-name") ?? "document.pdf");
+        return jsonResponse({ data: result }, 201);
+      } catch (error) {
+        if (error instanceof ContentMediaError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "PDF_UPLOAD_FAILED", message: "PDF could not be stored" } }, 503);
+      }
+    }
+
+    const customerContentPdfMatch = /^\/content\/([a-zA-Z0-9_-]+)\/([^/]+)\/pdf$/.exec(pathname);
+    if (customerContentPdfMatch && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB || !env.DOCUMENTS) return jsonResponse({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: "PDF service temporarily unavailable" } }, 503);
+      let recordId: string;
+      try { recordId = decodeURIComponent(customerContentPdfMatch[2]); }
+      catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid content record ID" } }, 400); }
+      try {
+        const result = await downloadCustomerContentPdf(env.DB, env.DOCUMENTS, auth.identity!, customerContentPdfMatch[1], recordId);
+        return new Response(result.object.body, {
+          status: 200,
+          headers: {
+            "content-type": result.contentType,
+            "content-disposition": `inline; filename="${result.fileName}"`,
+            "cache-control": "private, no-store",
+            "x-content-type-options": "nosniff"
+          }
+        });
+      } catch (error) {
+        if (error instanceof ContentMediaError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "PDF_DOWNLOAD_FAILED", message: "PDF could not be retrieved" } }, 503);
       }
     }
 

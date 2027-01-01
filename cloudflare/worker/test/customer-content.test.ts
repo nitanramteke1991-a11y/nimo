@@ -27,6 +27,19 @@ describe("Customer published content", () => {
     }]);
   });
 
+  it("signals a private PDF is available without exposing its R2 key", async () => {
+    const { db } = makeDb([
+      { document_id: "form-1", payload_json: JSON.stringify({ title: "Form", isPublished: true, privateMedia: { storageKey: "content/offlineForms/form-1/secret.pdf", fileName: "form.pdf" } }), updated_at: "2027-01-01" }
+    ]);
+    await expect(listCustomerContent(
+      db, { uid: "customer-1", roles: ["customer"] }, "offlineForms"
+    )).resolves.toEqual([{
+      id: "form-1",
+      payload: { title: "Form", isPublished: true, hasDocument: true },
+      updatedAt: "2027-01-01"
+    }]);
+  });
+
   it("rejects non-customer identities", async () => {
     const { db, prepare } = makeDb([]);
     await expect(listCustomerContent(
