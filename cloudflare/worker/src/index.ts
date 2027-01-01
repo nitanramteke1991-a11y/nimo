@@ -11,6 +11,7 @@ import { listCatalog, saveCatalogRecord, CatalogAccessError } from "./admin_cata
 import { uploadCatalogMedia, downloadCatalogMedia, CatalogMediaError } from "./catalog_media";
 import { listAdminContent, getAdminContent, saveAdminContent, AdminContentError } from "./admin_content";
 import { listCustomerCatalog, createCustomerApplication, CustomerCatalogError } from "./customer_catalog";
+import { listCustomerContent, CustomerContentError } from "./customer_content";
 
 export interface Env {
   DB?: D1Database;
@@ -142,6 +143,22 @@ const worker = {
       } catch (error) {
         if (error instanceof AdminContentError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
         return jsonResponse({ error: { code: "CONTENT_SERVICE_ERROR", message: "Content request could not be completed" } }, 503);
+      }
+    }
+
+    const customerContentMatch = /^\/content\/([a-zA-Z0-9_-]+)$/.exec(pathname);
+    if (request.method === "GET" && customerContentMatch) {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try {
+        const data = await listCustomerContent(env.DB, auth.identity!, customerContentMatch[1]);
+        return jsonResponse({ data });
+      } catch (error) {
+        if (error instanceof CustomerContentError) {
+          return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        }
+        return jsonResponse({ error: { code: "CUSTOMER_CONTENT_ERROR", message: "Content request could not be completed" } }, 503);
       }
     }
 
