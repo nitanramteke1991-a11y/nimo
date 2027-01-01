@@ -100,9 +100,15 @@ export async function listCustomerContent(
   return (rows.results ?? []).flatMap(row => {
     const payload = parsePayload(row.payload_json);
     if (!isPublished(payload)) return [];
+    const safePayload = stripPrivateMetadata(payload) as Record<string, unknown>;
+    const privateMedia = payload.privateMedia && typeof payload.privateMedia === "object"
+      ? payload.privateMedia as Record<string, unknown> : {};
+    if (typeof privateMedia.storageKey === "string" && privateMedia.storageKey.startsWith(`content/${collection}/${row.document_id}/`)) {
+      safePayload.hasDocument = true;
+    }
     return [{
       id: row.document_id,
-      payload: stripPrivateMetadata(payload) as Record<string, unknown>,
+      payload: safePayload,
       updatedAt: row.updated_at
     }];
   });
