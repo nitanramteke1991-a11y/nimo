@@ -233,6 +233,7 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
     final order = TextEditingController(text: (payload['order'] ?? 100).toString());
     final formKey = GlobalKey<FormState>();
     var published = payload['isPublished'] == true;
+    var hideBuiltIn = payload['hideBuiltIn'] == true;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -415,7 +416,9 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
                         title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
                         subtitle: Text(_collection == 'shortVideos'
                             ? 'ID: ${item['id']} • ${data is Map && data['hasVideo'] == true ? 'व्हिडिओ अपलोड आहे' : 'व्हिडिओ अपलोड बाकी'}'
-                            : 'ID: ${item['id']}'),
+                            : _collection == 'officialWebsites' && data is Map
+                                ? '${data['category'] ?? 'इतर'} • ${data['url'] ?? ''} • ${data['isPublished'] == true ? 'प्रकाशित' : 'लपवलेले'}'
+                                : 'ID: ${item['id']}'),
                         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                           if (['governmentResolutions', 'offlineForms'].contains(_collection))
                             IconButton(
@@ -479,6 +482,13 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
                       value: published,
                       onChanged: (value) => refreshDialog(() => published = value),
                     ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Default यादीतील त्याच ID ची लिंक लपवा'),
+                      subtitle: const Text('उदा. aaple-sarkar किंवा aadhaar ID साठी. ही नोंद प्रकाशित असणे आवश्यक आहे.'),
+                      value: hideBuiltIn,
+                      onChanged: (value) => refreshDialog(() => hideBuiltIn = value),
+                    ),
                   ],
                 ),
               ),
@@ -509,6 +519,7 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
           'statusInstructions': status.text.trim(),
           'order': int.tryParse(order.text.trim()) ?? 100,
           'isPublished': published,
+          'hideBuiltIn': hideBuiltIn,
         });
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('अधिकृत वेबसाइटची माहिती सेव्ह झाली.')));
