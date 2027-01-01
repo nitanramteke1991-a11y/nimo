@@ -14,13 +14,18 @@ This API is isolated from the production website, legacy API host and installed 
 | PATCH | `/api/v1/applications/:id` | Role-checked status transition with status/audit events |
 | POST | `/api/v1/applications/:id/documents` | Authenticated binary upload to private R2 |
 | GET | `/api/v1/applications/:id/documents` | Safe document metadata list; never exposes R2 object keys |
-| GET | `/api/v1/applications/:id/documents/:documentId` | Authenticated document download streamed from private R2 |\n| GET | `/api/v1/subscriptions/me` | Customer-only current subscription and safe payment history |
+| GET | `/api/v1/applications/:id/documents/:documentId` | Authenticated document download streamed from private R2 |
+| GET | `/api/v1/subscriptions/me` | Customer-only current subscription and safe payment history |
 | POST | `/api/v1/subscriptions/free-activate` | Activate a published, visible zero-price plan only; paid plans are rejected |
 | POST | `/api/v1/payments/order` | Create a server-priced Razorpay order for an application, paid plan or wallet top-up |
 | POST | `/api/v1/webhooks/razorpay` | Verify Razorpay webhook HMAC and apply captured payment exactly once |
 | GET | `/api/v1/wallet/me` | Customer-only wallet balance and transaction history |
 | POST | `/api/v1/wallet/pay-application` | Pay an owned application's configured service fee from wallet balance |
-| GET | `/api/v1/notifications` | List only the signed-in user's in-app notifications |\n| PATCH | `/api/v1/notifications/:id/read` | Mark a notification read only for its recipient |
+| GET | `/api/v1/notifications` | List only the signed-in user's in-app notifications |
+| PATCH | `/api/v1/notifications/:id/read` | Mark a notification read only for its recipient |
+| GET | `/api/v1/applications/:id/resubmission-requests` | List correction requests and customer responses for an owned/assigned application |
+| POST | `/api/v1/applications/:id/resubmission-requests` | Assigned Manager/Operator requests missing documents or information; notifies the customer |
+| POST | `/api/v1/applications/:id/resubmission-requests/:requestId/submit` | Customer submits uploaded documents and/or text response; returns application to its assigned Manager/Operator |
 
 ## Roles and document permissions
 
@@ -29,6 +34,7 @@ This API is isolated from the production website, legacy API host and installed 
 - `manager_operator`: read and download documents only for currently assigned applications; upload manager attachments or generated output while Assigned or In Progress.
 - `retailer`: denied until the retailer ownership model is explicitly confirmed.
 - Manager/Operator cannot mark an application Completed. Admin reviews submitted work.
+- Only the currently assigned Manager/Operator can request corrections. Customers can upload requested documents only while the application is `correction_required`; they can also submit a text response. The application returns to `assigned` only after a new customer upload or non-empty text response is recorded.
 - Customer cannot list or download a `generated_output` document until D1 application `payment_status` is exactly `paid`. This is a server-side check; client payment callbacks are not trusted.
 
 ## Private file handling
@@ -50,6 +56,12 @@ This API is isolated from the production website, legacy API host and installed 
 - Admin controls review, correction, rejection and completion.
 - Admin completion records a deletion due date seven days later. Reopening clears that schedule. A daily 02:00 UTC scheduled task checks due applications and deletes source/temporary uploads only; it deliberately preserves `generated_output` certificates so paid customer downloads remain available. Reopened or no-longer-due applications are skipped.
 - Status endpoints do not change payment state.
+
+## Customer resubmission workflow
+
+- Apply `migrations/0004_application_resubmissions.sql` only to the dedicated `nimo-staging-db` after confirming the selected database and checking the live schema. Do not apply it to production.
+- Each request stores the missing items, optional operator note, status, timestamps and customer text response. Request and submit actions create application status events, audit events and in-app notifications for the customer / assigned Manager/Operator.
+- The customer must upload at least one new customer document or enter a text response before submitting. The API checks ownership and assignment server-side; the app does not choose the recipient.
 
 ## Subscription ledger
 

@@ -8,8 +8,10 @@ on:
       - feat/nimo-staging-admin-manager-apps
       - feat/nimo-customer-api-foundation
       - feat/customer-razorpay-wallet-subscription-ui
+      - feat/manager-operator-resubmission-flow
   pull_request:
     branches:
+      - feat/customer-razorpay-wallet-subscription-ui
       - feature/cloudflare-data-migration
       - feat/nimo-staging-foundation
     paths:
@@ -92,7 +94,7 @@ jobs:
           echo "Persistent staging signing key configured."
 
       - name: Analyze Customer app and shared role routing
-        run: flutter analyze --no-fatal-infos lib/staging/customer_dashboard.dart lib/staging/role_gate_screen.dart lib/staging/nimo_staging_api.dart
+        run: flutter analyze --no-fatal-infos lib/staging/customer_dashboard.dart lib/staging/staging_dashboard.dart lib/staging/role_gate_screen.dart lib/staging/nimo_staging_api.dart
 
       - name: Build Admin staging debug APK
         run: |

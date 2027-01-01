@@ -85,6 +85,12 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     )));
   }
 
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CustomerNotificationsScreen(api: widget.api),
+    ));
+  }
+
   Future<void> _openWallet() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => CustomerWalletScreen(api: widget.api),
@@ -127,9 +133,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(_language, style: const TextStyle(fontWeight: FontWeight.w600)))),
           ),
           IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('नवीन सूचना उपलब्ध झाल्यावर येथे दिसतील.')),
-            ),
+            onPressed: _openNotifications,
             icon: const Icon(Icons.notifications_none_rounded),
             tooltip: 'सूचना',
           ),
@@ -738,6 +742,83 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   );
 }
 
+class CustomerNotificationsScreen extends StatefulWidget {
+  const CustomerNotificationsScreen({required this.api, super.key});
+  final NimoStagingApi api;
+
+  @override
+  State<CustomerNotificationsScreen> createState() => _CustomerNotificationsScreenState();
+}
+
+class _CustomerNotificationsScreenState extends State<CustomerNotificationsScreen> {
+  late Future<List<Map<String, dynamic>>> _notifications;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifications = widget.api.getNotifications();
+  }
+
+  void _reload() => setState(() => _notifications = widget.api.getNotifications());
+
+  Future<void> _openNotification(Map<String, dynamic> item) async {
+    final notificationId = item['id']?.toString() ?? '';
+    final applicationId = item['applicationId']?.toString() ?? '';
+    try {
+      if (notificationId.isNotEmpty) await widget.api.markNotificationRead(notificationId);
+      if (!mounted) return;
+      if (applicationId.isNotEmpty) {
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => CustomerApplicationDetailScreen(api: widget.api, applicationId: applicationId),
+        ));
+      } else {
+        _reload();
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error is NimoApiException ? error.message : 'सूचना उघडता आली नाही.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('सूचना'),
+      backgroundColor: const Color(0xFFE91E63),
+      foregroundColor: Colors.white,
+      actions: [IconButton(onPressed: _reload, icon: const Icon(Icons.refresh))],
+    ),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: _notifications,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Text(snapshot.error is NimoApiException ? (snapshot.error as NimoApiException).message : 'सूचना मिळाल्या नाहीत.'));
+        final items = snapshot.data ?? [];
+        if (items.isEmpty) return const Center(child: Text('सध्या नवीन सूचना नाहीत.'));
+        return ListView.separated(
+          padding: const EdgeInsets.all(12),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 6),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            final unread = item['readAt'] == null;
+            return Card(
+              child: ListTile(
+                leading: Icon(unread ? Icons.notifications_active : Icons.notifications_none, color: unread ? const Color(0xFFE91E63) : Colors.grey),
+                title: Text(item['title']?.toString() ?? 'NiMo सूचना'),
+                subtitle: Text(item['body']?.toString() ?? ''),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openNotification(item),
+              ),
+            );
+          },
+        );
+      },
+    ),
+  );
+}
+
 class CustomerApplicationDetailScreen extends StatefulWidget {
   const CustomerApplicationDetailScreen({
     required this.api,
@@ -754,6 +835,9 @@ class CustomerApplicationDetailScreen extends StatefulWidget {
 class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDetailScreen> {
   late Future<Map<String, dynamic>> _application;
   late Future<List<Map<String, dynamic>>> _documents;
+  late Future<List<Map<String, dynamic>>> _resubmissionRequests;
+  bool _uploadingCorrection = false;
+  final TextEditingController _correctionTextController = TextEditingController();
   bool _downloading = false;
   bool _paying = false;
   NimoRazorpayCheckout? _checkout;
@@ -767,11 +851,13 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
   void _load() {
     _application = widget.api.getApplication(widget.applicationId);
     _documents = widget.api.getApplicationDocuments(widget.applicationId);
+    _resubmissionRequests = widget.api.getResubmissionRequests(widget.applicationId);
   }
 
   @override
   void dispose() {
     _checkout?.dispose();
+    _correctionTextController.dispose();
     super.dispose();
   }
 
@@ -868,6 +954,64 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
     }
   }
 
+  Future<void> _uploadCorrectionDocument() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty || !mounted) return;
+      final file = picked.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) throw const NimoApiException('फाईल वाचता आली नाही.');
+      final extension = (file.extension ?? '').toLowerCase();
+      final contentType = extension == 'pdf'
+          ? 'application/pdf'
+          : (extension == 'png' ? 'image/png' : 'image/jpeg');
+      setState(() => _uploadingCorrection = true);
+      await widget.api.uploadApplicationDocument(
+        widget.applicationId,
+        bytes,
+        fileName: file.name,
+        contentType: contentType,
+      );
+      if (!mounted) return;
+      setState(() {
+        _documents = widget.api.getApplicationDocuments(widget.applicationId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('कागदपत्र अपलोड झाले. आता “पुन्हा पाठवा” दाबा.')));
+    } catch (error) {
+      if (mounted) {
+        final message = error is NimoApiException ? error.message : 'कागदपत्र अपलोड झाले नाही.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingCorrection = false);
+    }
+  }
+
+  Future<void> _submitCorrection(String requestId) async {
+    setState(() => _uploadingCorrection = true);
+    try {
+      await widget.api.submitApplicationResubmission(
+        widget.applicationId,
+        requestId,
+        responseText: _correctionTextController.text,
+      );
+      if (!mounted) return;
+      _correctionTextController.clear();
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('माहिती / कागदपत्रे Manager कडे पुन्हा पाठवली.')));
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is NimoApiException ? error.message : 'माहिती पुन्हा पाठवता आली नाही.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _uploadingCorrection = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -923,6 +1067,78 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
                   const Text('अर्जाची स्थिती बदलल्यास NiMo मधील उपलब्ध सूचना तपासा. पेमेंटची अंतिम खात्री अधिकृत पेमेंट पावतीवरूनच करा.', style: TextStyle(color: Colors.black54)),
                 ]),
               ));
+            },
+          ),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _resubmissionRequests,
+            builder: (context, requestSnapshot) {
+              if (requestSnapshot.connectionState != ConnectionState.done || requestSnapshot.hasError) {
+                return const SizedBox.shrink();
+              }
+              final openRequests = (requestSnapshot.data ?? [])
+                  .where((request) => request['status'] == 'requested')
+                  .toList();
+              if (openRequests.isEmpty) return const SizedBox.shrink();
+              final request = openRequests.first;
+              final missing = request['missingItems'] is List
+                  ? (request['missingItems'] as List).whereType<String>().toList()
+                  : <String>[];
+              final requestId = request['id']?.toString() ?? '';
+              return Card(
+                color: const Color(0xFFFFF3E0),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Row(children: [
+                      Icon(Icons.info_outline, color: Colors.deepOrange),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('काही माहिती / कागदपत्रे पुन्हा पाठवा', style: TextStyle(fontWeight: FontWeight.bold))),
+                    ]),
+                    const SizedBox(height: 8),
+                    ...missing.map((item) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('•  '),
+                        Expanded(child: Text(item)),
+                      ]),
+                    )),
+                    if ((request['note']?.toString() ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text('सूचना: ${request['note']}'),
+                    ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _correctionTextController,
+                      minLines: 2,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        labelText: 'मागितलेली माहिती येथे लिहा (ऐच्छिक)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _uploadingCorrection ? null : _uploadCorrectionDocument,
+                        icon: const Icon(Icons.upload_file),
+                        label: Text(_uploadingCorrection ? 'अपलोड होत आहे...' : 'नवीन कागदपत्र अपलोड करा'),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _uploadingCorrection || requestId.isEmpty ? null : () => _submitCorrection(requestId),
+                        icon: const Icon(Icons.send),
+                        label: const Text('माहिती / कागदपत्रे पुन्हा पाठवा'),
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+                      ),
+                    ),
+                    const Text('कागदपत्र अपलोड करा किंवा मागितलेली माहिती लिहा. त्यानंतर पुन्हा पाठवा.'),
+                  ]),
+                ),
+              );
             },
           ),
           const SizedBox(height: 16),

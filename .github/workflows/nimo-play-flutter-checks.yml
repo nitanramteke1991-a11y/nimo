@@ -6,18 +6,22 @@ on:
       - feat/customer-official-website-directory
       - feat/customer-profile-applications-subscription-wallet
       - feat/customer-razorpay-wallet-subscription-ui
+      - feat/manager-operator-resubmission-flow
     paths:
       - "lib/staging/customer_dashboard.dart"
+      - "lib/staging/staging_dashboard.dart"
       - "lib/staging/staging_content_screen.dart"
       - ".github/workflows/nimo-play-flutter-checks.yml"
   pull_request:
     branches:
+      - feat/customer-razorpay-wallet-subscription-ui
       - feat/customer-gr-offline-forms
       - feat/customer-play-short-videos
       - feat/customer-official-website-directory
       - feat/razorpay-unified-payments-wallet
     paths:
       - "lib/staging/customer_dashboard.dart"
+      - "lib/staging/staging_dashboard.dart"
       - "lib/staging/customer_play_video.dart"
       - "lib/staging/customer_documents.dart"
       - "lib/staging/nimo_staging_api.dart"
@@ -45,6 +49,6 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
       - name: Analyze Play and shared staging screens
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/staging/customer_dashboard.dart lib/staging/customer_play_video.dart lib/staging/nimo_staging_api.dart lib/staging/nimo_razorpay_checkout.dart lib/screens/payment/payment_screen.dart lib/staging/staging_content_screen.dart
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/staging/customer_dashboard.dart lib/staging/staging_dashboard.dart lib/staging/customer_play_video.dart lib/staging/nimo_staging_api.dart lib/staging/nimo_razorpay_checkout.dart lib/screens/payment/payment_screen.dart lib/staging/staging_content_screen.dart
       - name: Run customer document and Play link tests
         run: flutter test test/staging/customer_documents_test.dart test/staging/customer_play_video_test.dart

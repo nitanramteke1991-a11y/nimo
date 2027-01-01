@@ -2,6 +2,7 @@ import { authenticate, AuthServiceUnavailableError } from "./auth";
 import { ApplicationAccessError, getApplication, listApplications } from "./applications";
 import { ApplicationMutationError, assignApplication } from "./assignments";
 import { transitionApplicationStatus } from "./status";
+import { listResubmissionRequests, requestApplicationResubmission, submitApplicationResubmission } from "./resubmissions";
 import { createApplicationDocument, getApplicationDocument, listApplicationDocuments, DocumentAccessError } from "./documents";
 import { cleanupExpiredApplicationDocuments } from "./retention";
 import { listNotifications, markNotificationRead, NotificationAccessError } from "./notifications";
@@ -642,6 +643,43 @@ const worker = {
           { error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } },
           503
         );
+      }
+    }
+
+    const resubmissionSubmitMatch = /^\/applications\/([^/]+)\/resubmission-requests\/([^/]+)\/submit$/.exec(pathname);
+    const resubmissionCollectionMatch = /^\/applications\/([^/]+)\/resubmission-requests$/.exec(pathname);
+    if (resubmissionSubmitMatch || resubmissionCollectionMatch) {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      let applicationId: string;
+      let requestId: string | undefined;
+      try {
+        applicationId = decodeURIComponent((resubmissionSubmitMatch ?? resubmissionCollectionMatch)![1]);
+        if (resubmissionSubmitMatch) requestId = decodeURIComponent(resubmissionSubmitMatch[2]);
+      } catch {
+        return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid application or request ID" } }, 400);
+      }
+      try {
+        if (request.method === "GET" && resubmissionCollectionMatch) {
+          return jsonResponse({ data: await listResubmissionRequests(env.DB, auth.identity!, applicationId) });
+        }
+        if (request.method === "POST" && resubmissionCollectionMatch) {
+          const body = await readJsonBody(request);
+          if (!body || !Array.isArray(body.missingItems)) {
+            return jsonResponse({ error: { code: "BAD_REQUEST", message: "missingItems array is required" } }, 400);
+          }
+          const data = await requestApplicationResubmission(env.DB, auth.identity!, applicationId, body.missingItems, body.note);
+          return jsonResponse({ data }, 201);
+        }
+        if (request.method === "POST" && resubmissionSubmitMatch && requestId) {
+          const data = await submitApplicationResubmission(env.DB, auth.identity!, applicationId, requestId, (await readJsonBody(request))?.responseText);
+          return jsonResponse({ data });
+        }
+        return jsonResponse({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed for resubmission route" } }, 405);
+      } catch (error) {
+        if (error instanceof ApplicationMutationError) return mutationErrorResponse(error);
+        return jsonResponse({ error: { code: "RESUBMISSION_SERVICE_ERROR", message: "Resubmission request could not be completed" } }, 503);
       }
     }
 
