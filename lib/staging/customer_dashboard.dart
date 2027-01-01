@@ -755,6 +755,8 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
   late Future<Map<String, dynamic>> _application;
   late Future<List<Map<String, dynamic>>> _documents;
   bool _downloading = false;
+  bool _paying = false;
+  NimoRazorpayCheckout? _checkout;
 
   @override
   void initState() {
@@ -765,6 +767,78 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
   void _load() {
     _application = widget.api.getApplication(widget.applicationId);
     _documents = widget.api.getApplicationDocuments(widget.applicationId);
+  }
+
+  @override
+  void dispose() {
+    _checkout?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _payWithRazorpay() async {
+    if (_paying) return;
+    setState(() => _paying = true);
+    try {
+      final order = await widget.api.createRazorpayOrder(
+        kind: 'application',
+        applicationId: widget.applicationId,
+      );
+      _checkout?.dispose();
+      _checkout = NimoRazorpayCheckout(
+        onSuccess: (_) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('पेमेंट प्रतिसाद मिळाला. अर्जाचे पेमेंट सर्व्हरकडून पडताळल्यानंतर अपडेट होईल.')),
+          );
+          Future.delayed(const Duration(seconds: 2), () {
+            if (mounted) setState(_load);
+          });
+        },
+        onFailure: (failure) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('पेमेंट अयशस्वी: ${failure.message ?? 'कृपया पुन्हा प्रयत्न करा.'}')),
+          );
+        },
+      );
+      await _checkout!.openOrder(order, description: 'NiMo Service Payment');
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('पेमेंट सुरू झाले नाही: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
+  Future<void> _payWithWallet() async {
+    if (_paying) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Wallet मधून पेमेंट'),
+        content: const Text('या अर्जाचे शुल्क Wallet मधून वजा करायचे आहे का?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द करा')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('पेमेंट करा')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _paying = true);
+    try {
+      await widget.api.payApplicationFromWallet(widget.applicationId);
+      if (!mounted) return;
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wallet पेमेंट पूर्ण झाले.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Wallet पेमेंट झाले नाही: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
   }
 
   String _date(dynamic value) {
@@ -822,6 +896,27 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
                   const Divider(height: 24),
                   _detailRow('अर्जाची स्थिती', item['status']?.toString() ?? '-'),
                   _detailRow('पेमेंट स्थिती', item['payment_status']?.toString() ?? '-'),
+                  if ((item['payment_status']?.toString().toLowerCase() ?? '') != 'paid') ...[
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _paying ? null : _payWithRazorpay,
+                        icon: const Icon(Icons.payment),
+                        label: Text(_paying ? 'कृपया थांबा...' : 'Razorpay द्वारे पेमेंट करा'),
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _paying ? null : _payWithWallet,
+                        icon: const Icon(Icons.account_balance_wallet_outlined),
+                        label: const Text('Wallet मधून पेमेंट करा'),
+                      ),
+                    ),
+                  ],
                   _detailRow('अर्ज दिनांक', _date(item['created_at'])),
                   _detailRow('शेवटचा बदल', _date(item['updated_at'])),
                   const SizedBox(height: 8),
