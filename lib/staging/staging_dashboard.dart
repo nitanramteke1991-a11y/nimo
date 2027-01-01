@@ -1027,7 +1027,9 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
                       return ListTile(
                         leading: Icon(done ? Icons.check_circle : Icons.hourglass_top, color: done ? Colors.green : Colors.orange),
                         title: Text(items),
-                        subtitle: Text(request['note']?.toString() ?? (done ? 'ग्राहकाने पुन्हा पाठवले' : 'ग्राहकाकडून प्रतीक्षा')),
+                        subtitle: Text((request['responseText']?.toString().isNotEmpty ?? false)
+                          ? request['responseText'].toString()
+                          : (request['note']?.toString() ?? (done ? 'ग्राहकाने पुन्हा पाठवले' : 'ग्राहकाकडून प्रतीक्षा'))),
                       );
                     }).toList(),
                   );
