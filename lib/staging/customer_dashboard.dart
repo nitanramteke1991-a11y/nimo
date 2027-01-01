@@ -176,7 +176,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         selectedIndex: _tab,
         onDestinationSelected: (index) {
           if (index == 4) {
-            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OfficialWebsiteDirectoryScreen()));
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfficialWebsiteDirectoryScreen(api: widget.api, language: _language)));
             return;
           }
           setState(() => _tab = index);
@@ -712,70 +712,210 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   );
 }
 
-class OfficialWebsiteDirectoryScreen extends StatelessWidget {
-  const OfficialWebsiteDirectoryScreen({super.key});
+class OfficialWebsiteDirectoryScreen extends StatefulWidget {
+  const OfficialWebsiteDirectoryScreen({required this.api, required this.language, super.key});
+  final NimoStagingApi api;
+  final String language;
 
-  Future<void> _open(BuildContext context, String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || uri.scheme != 'https') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('अधिकृत लिंक उपलब्ध नाही.')));
+  @override
+  State<OfficialWebsiteDirectoryScreen> createState() => _OfficialWebsiteDirectoryScreenState();
+}
+
+class _OfficialWebsiteDirectoryScreenState extends State<OfficialWebsiteDirectoryScreen> {
+  late Future<List<Map<String, dynamic>>> _managed;
+  final TextEditingController _search = TextEditingController();
+  String _category = 'सर्व';
+
+  static const List<Map<String, String>> _defaults = [
+    {'id':'aaple-sarkar','titleMr':'आपले सरकार – प्रमाणपत्र व सेवा','titleHi':'आपले सरकार – प्रमाणपत्र व सेवाएँ','titleEn':'Aaple Sarkar – Certificates & Services','department':'महाराष्ट्र शासन','category':'महाराष्ट्र सेवा','url':'https://aaplesarkar.mahaonline.gov.in/','helpMr':'उत्पन्न, जात, अधिवास आणि इतर सेवा. अर्ज सादर केल्यानंतर मिळालेला अर्ज क्रमांक / Application ID जतन करा आणि पोर्टलमधील Track Application पर्याय वापरा.','helpHi':'आय, जाति, अधिवास और अन्य सेवाएँ। आवेदन के बाद Application ID सुरक्षित रखें और Track Application विकल्प से स्थिति देखें।','helpEn':'Income, caste, domicile and other services. Save the Application ID and use Track Application on the portal.'},
+    {'id':'mahadbt','titleMr':'MahaDBT – शिष्यवृत्ती व योजना','titleHi':'MahaDBT – छात्रवृत्ति और योजनाएँ','titleEn':'MahaDBT – Scholarships & Schemes','department':'महाराष्ट्र शासन – DBT','category':'शिक्षण व योजना','url':'https://mahadbt.maharashtra.gov.in/','helpMr':'विद्यार्थी / शेतकरी योजना, पात्रता व अर्ज. अर्ज केल्यानंतर My Applied Schemes / Track Your Application मधून स्थिती तपासा.','helpHi':'छात्र / किसान योजनाएँ और आवेदन। My Applied Schemes / Track Your Application में स्थिति देखें।','helpEn':'Student and farmer schemes. Check My Applied Schemes / Track Your Application after submission.'},
+    {'id':'maha-bhulekh','titleMr':'महाभूलेख – 7/12 व 8A','titleHi':'महाभूलेख – 7/12 और 8A','titleEn':'Mahabhulekh – 7/12 & 8A','department':'भूमि अभिलेख विभाग, महाराष्ट्र','category':'शेतकरी व जमीन','url':'https://bhulekh.mahabhumi.gov.in/','helpMr':'जिल्हा, तालुका आणि गाव निवडून 7/12 / 8A पाहा. डिजिटल स्वाक्षरीत प्रत किंवा कायदेशीर वापरासाठी पोर्टलवरील योग्य सेवा निवडा.','helpHi':'जिला, तालुका और गाँव चुनकर 7/12 / 8A देखें। प्रमाणित प्रति के लिए पोर्टल की उचित सेवा चुनें।','helpEn':'Select district, taluka and village to view 7/12 / 8A. Use the relevant service for digitally signed copies.'},
+    {'id':'maha-food','titleMr':'महा फूड – रेशन कार्ड माहिती','titleHi':'महा फूड – राशन कार्ड जानकारी','titleEn':'MahaFood – Ration Card Services','department':'अन्न, नागरी पुरवठा व ग्राहक संरक्षण विभाग, महाराष्ट्र','category':'महाराष्ट्र सेवा','url':'https://mahafood.gov.in/','helpMr':'रेशन कार्ड व सार्वजनिक वितरण प्रणालीविषयी अधिकृत माहिती आणि संबंधित सेवा येथे मिळवा. अर्ज क्रमांक असल्यास संबंधित सेवा / RCMS विभागात स्थिती तपासा.','helpHi':'राशन कार्ड और सार्वजनिक वितरण प्रणाली की जानकारी और सेवाएँ यहाँ देखें। आवेदन संख्या से संबंधित सेवा में स्थिति जाँचें।','helpEn':'Official ration-card and public-distribution information. Use the relevant service section and your application reference to check status.'},
+    {'id':'aadhaar','titleMr':'आधार – UIDAI','titleHi':'आधार – UIDAI','titleEn':'Aadhaar – UIDAI','department':'Unique Identification Authority of India','category':'ओळखपत्र','url':'https://myaadhaar.uidai.gov.in/','helpMr':'आधार डाउनलोड, अपडेट सेवा आणि नोंदणी / अपडेट स्थिती. Update Request Number (URN) किंवा EID पावतीवरील तपशील वापरा.','helpHi':'आधार डाउनलोड, अपडेट और स्थिति। URN या EID रसीद के विवरण से स्थिति देखें।','helpEn':'Aadhaar download, updates and status. Use the URN or details printed on your EID acknowledgement.'},
+    {'id':'pan-protean','titleMr':'PAN कार्ड – Protean','titleHi':'PAN कार्ड – Protean','titleEn':'PAN Card – Protean','department':'अधिकृत PAN सेवा प्रदाता','category':'ओळखपत्र','url':'https://tinpan.proteantech.in/services/pan/pan-index','helpMr':'PAN नवीन अर्ज / दुरुस्ती सेवा. अर्जानंतर मिळालेला Acknowledgement Number वापरून पोर्टलवरील स्थिती तपासा.','helpHi':'PAN नया आवेदन / सुधार। Acknowledgement Number से आवेदन की स्थिति देखें।','helpEn':'New PAN and correction services. Use the acknowledgement number to track your application.'},
+    {'id':'pan-uti','titleMr':'PAN कार्ड – UTIITSL','titleHi':'PAN कार्ड – UTIITSL','titleEn':'PAN Card – UTIITSL','department':'अधिकृत PAN सेवा प्रदाता','category':'ओळखपत्र','url':'https://www.pan.utiitsl.com/','helpMr':'PAN अर्ज, दुरुस्ती आणि उपलब्ध स्थिती सेवा. अर्ज पावतीवरील Coupon Number / Application Number जतन करा.','helpHi':'PAN आवेदन, सुधार और उपलब्ध स्थिति सेवाएँ। Coupon / Application Number सुरक्षित रखें।','helpEn':'PAN application and correction services. Keep the Coupon Number / Application Number from your acknowledgement.'},
+    {'id':'voter','titleMr':'मतदार सेवा – Voter ID','titleHi':'मतदाता सेवा – Voter ID','titleEn':'Voter Services – Voter ID','department':'भारत निवडणूक आयोग','category':'ओळखपत्र','url':'https://voters.eci.gov.in/','helpMr':'नवीन मतदार नोंदणी, दुरुस्ती, e-EPIC आणि अर्ज स्थिती. Reference ID वापरून Track Application करा.','helpHi':'नया मतदाता पंजीकरण, सुधार, e-EPIC और आवेदन स्थिति। Reference ID से Track Application करें।','helpEn':'New voter registration, corrections, e-EPIC and application tracking. Use your Reference ID.'},
+    {'id':'driving-licence','titleMr':'ड्रायव्हिंग लायसन्स – Sarathi','titleHi':'ड्राइविंग लाइसेंस – Sarathi','titleEn':'Driving Licence – Sarathi','department':'Ministry of Road Transport & Highways','category':'वाहतूक','url':'https://sarathi.parivahan.gov.in/','helpMr':'Learner Licence, Driving Licence, नूतनीकरण आणि अर्ज स्थिती. Application Number वापरून संबंधित राज्य निवडा व स्थिती तपासा.','helpHi':'Learner Licence, Driving Licence, नवीनीकरण और स्थिति। Application Number से राज्य चुनकर स्थिति देखें।','helpEn':'Learner and driving licence services, renewals and tracking. Select your state and use the Application Number.'},
+    {'id':'vehicle','titleMr':'वाहन नोंदणी व ई-चलान – Parivahan','titleHi':'वाहन पंजीकरण और ई-चालान – Parivahan','titleEn':'Vehicle Registration & e-Challan – Parivahan','department':'Ministry of Road Transport & Highways','category':'वाहतूक','url':'https://parivahan.gov.in/','helpMr':'वाहन RC, परिवहन सेवा आणि ई-चलान. वाहन क्रमांक / Challan Number वापरून संबंधित अधिकृत सेवा उघडा.','helpHi':'वाहन RC, परिवहन सेवाएँ और ई-चालान। वाहन / Challan Number से संबंधित सेवा खोलें।','helpEn':'Vehicle RC, transport services and e-challan. Use your vehicle or challan number in the relevant service.'},
+    {'id':'passport','titleMr':'पासपोर्ट सेवा','titleHi':'पासपोर्ट सेवा','titleEn':'Passport Seva','department':'Ministry of External Affairs, Government of India','category':'ओळखपत्र','url':'https://www.passportindia.gov.in/','helpMr':'नवीन पासपोर्ट, नूतनीकरण, अपॉइंटमेंट आणि अर्ज स्थिती. File Number वापरून Track Application Status करा.','helpHi':'नया पासपोर्ट, नवीनीकरण, अपॉइंटमेंट और स्थिति। File Number से Track Application Status करें।','helpEn':'New passport, renewal, appointments and tracking. Use your File Number to check status.'},
+    {'id':'digilocker','titleMr':'DigiLocker – डिजिटल कागदपत्रे','titleHi':'DigiLocker – डिजिटल दस्तावेज़','titleEn':'DigiLocker – Digital Documents','department':'Digital India / NeGD','category':'कागदपत्रे','url':'https://www.digilocker.gov.in/','helpMr':'जारी केलेली डिजिटल कागदपत्रे मिळवा व पडताळणीसाठी शेअर करा. कागदपत्रे फक्त स्वतःच्या खात्यातून मिळवा.','helpHi':'जारी डिजिटल दस्तावेज़ प्राप्त करें और सत्यापन के लिए साझा करें।','helpEn':'Fetch issued digital documents and share them for verification. Access documents only through your own account.'},
+    {'id':'pm-kisan','titleMr':'PM-KISAN – शेतकरी योजना','titleHi':'PM-KISAN – किसान योजना','titleEn':'PM-KISAN – Farmer Scheme','department':'Ministry of Agriculture & Farmers Welfare','category':'शेतकरी व जमीन','url':'https://pmkisan.gov.in/','helpMr':'लाभार्थी स्थिती, हप्ते आणि e-KYC संबंधी सेवा. Registration Number / Aadhaar तपशील अधिकृत पोर्टलवर वापरा.','helpHi':'लाभार्थी स्थिति, किस्त और e-KYC सेवाएँ। Registration Number / Aadhaar विवरण पोर्टल पर उपयोग करें।','helpEn':'Beneficiary status, instalments and e-KYC. Use your Registration Number or required details on the official portal.'},
+    {'id':'scholarship','titleMr':'राष्ट्रीय शिष्यवृत्ती पोर्टल','titleHi':'राष्ट्रीय छात्रवृत्ति पोर्टल','titleEn':'National Scholarship Portal','department':'Government of India','category':'शिक्षण व योजना','url':'https://scholarships.gov.in/','helpMr':'शिष्यवृत्ती अर्ज आणि अर्ज स्थिती. Application ID / OTR आणि शैक्षणिक वर्ष निवडून तपासा.','helpHi':'छात्रवृत्ति आवेदन और स्थिति। Application ID / OTR और शैक्षणिक वर्ष चुनें।','helpEn':'Scholarship applications and tracking. Use your Application ID / OTR and academic year.'},
+    {'id':'eshram','titleMr':'ई-श्रम कार्ड','titleHi':'ई-श्रम कार्ड','titleEn':'e-Shram Card','department':'Ministry of Labour & Employment','category':'शिक्षण व योजना','url':'https://eshram.gov.in/','helpMr':'असंघटित कामगार नोंदणी व कार्ड संबंधित सेवा. नोंदणी क्रमांक जतन करा.','helpHi':'असंगठित श्रमिक पंजीकरण और कार्ड सेवाएँ। पंजीकरण संख्या सुरक्षित रखें।','helpEn':'Unorganised worker registration and card services. Keep your registration number.'},
+    {'id':'umang','titleMr':'UMANG – एकत्रित सरकारी सेवा','titleHi':'UMANG – एकीकृत सरकारी सेवाएँ','titleEn':'UMANG – Unified Government Services','department':'Digital India / NeGD','category':'इतर सरकारी सेवा','url':'https://web.umang.gov.in/','helpMr':'केंद्र आणि सहभागी राज्यांच्या विविध डिजिटल सेवा एका ठिकाणी. संबंधित विभाग निवडून सेवा आणि अर्ज स्थिती तपासा.','helpHi':'केंद्र और सहभागी राज्य सेवाएँ एक जगह। संबंधित विभाग चुनकर सेवा और आवेदन स्थिति देखें।','helpEn':'Access services from central and participating state departments in one place. Choose the relevant department to check service and application status.'},
+    {'id':'epfo','titleMr':'EPFO – भविष्य निर्वाह निधी','titleHi':'EPFO – भविष्य निधि','titleEn':'EPFO – Provident Fund Services','department':'Employees’ Provident Fund Organisation','category':'नोकरी व कामगार','url':'https://www.epfindia.gov.in/','helpMr':'UAN, PF खाते, दावे आणि पेन्शनविषयी अधिकृत माहिती. सदस्य सेवा / Unified Member Portal मधून दावा स्थिती तपासा.','helpHi':'UAN, PF खाता, दावे और पेंशन की जानकारी। Member Services / Unified Member Portal में दावा स्थिति देखें।','helpEn':'Official UAN, PF account, claims and pension information. Use Member Services / Unified Member Portal to track claims.'},
+    {'id':'gst','titleMr':'GST पोर्टल','titleHi':'GST पोर्टल','titleEn':'GST Portal','department':'Goods and Services Tax Network','category':'व्यवसाय व कर','url':'https://www.gst.gov.in/','helpMr':'GST नोंदणी, कर विवरण आणि अर्ज सेवा. ARN / Reference Number वापरून संबंधित Track Application पर्याय तपासा.','helpHi':'GST पंजीकरण, रिटर्न और आवेदन सेवाएँ। ARN / Reference Number से स्थिति देखें।','helpEn':'GST registration, returns and application services. Use the ARN / Reference Number in the relevant tracking option.'},
+    {'id':'ncs','titleMr':'राष्ट्रीय करिअर सेवा – नोकरी','titleHi':'राष्ट्रीय करियर सेवा – नौकरी','titleEn':'National Career Service – Jobs','department':'Ministry of Labour & Employment','category':'नोकरी व कामगार','url':'https://www.ncs.gov.in/','helpMr':'नोकरी शोध, नियोक्ता आणि करिअर सेवा. अर्ज केलेल्या नोकरीची स्थिती संबंधित उमेदवार खात्यात तपासा.','helpHi':'नौकरी खोज, नियोक्ता और करियर सेवाएँ। आवेदन की स्थिति अपने उम्मीदवार खाते में देखें।','helpEn':'Job search, employers and career services. Track job applications in your candidate account.'},
+    {'id':'india-services','titleMr':'राष्ट्रीय सरकारी सेवा निर्देशिका','titleHi':'राष्ट्रीय सरकारी सेवा निर्देशिका','titleEn':'National Government Services Portal','department':'Government of India','category':'इतर सरकारी सेवा','url':'https://services.india.gov.in/','helpMr':'सेवा, विभाग, राज्य आणि जिल्ह्यानुसार अधिकृत सरकारी सेवा शोधा. प्रत्येक सेवेच्या तपशीलात दिलेला अधिकृत दुवा वापरा.','helpHi':'सेवा, विभाग, राज्य और जिले के अनुसार सरकारी सेवाएँ खोजें। सेवा विवरण में दिया आधिकारिक लिंक खोलें।','helpEn':'Find government services by department, state and district. Follow the official link listed for each service.'},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _managed = widget.api.getCustomerContent('officialWebsites');
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String _text(Map<String, dynamic> payload, String key) =>
+      customerContentText(payload, key, widget.language);
+
+  Future<void> _open(String value) async {
+    final uri = customerDocumentUri(value);
+    if (uri == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ही अधिकृत HTTPS लिंक वैध नाही.')));
       return;
     }
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && context.mounted) {
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('वेबसाइट उघडता आली नाही.')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = <Map<String, String>>[
-      {'title': 'PAN Card – UTIITSL', 'department': 'अधिकृत PAN सेवा प्रदाता', 'url': 'https://www.pan.utiitsl.com/', 'help': 'PAN अर्ज आणि उपलब्ध अर्ज-स्थिती सेवा पाहण्यासाठी अधिकृत पोर्टल उघडा.'},
-      {'title': 'PAN Card – Protean', 'department': 'अधिकृत PAN सेवा प्रदाता', 'url': 'https://tinpan.proteantech.in/services/pan/pan-index', 'help': 'Acknowledgement / अर्ज क्रमांक वापरून अर्जाची स्थिती तपासा.'},
-      {'title': 'Voter ID', 'department': 'भारत निवडणूक आयोग', 'url': 'https://voters.eci.gov.in/', 'help': 'मतदार नोंदणी, दुरुस्ती आणि Track Application Status सुविधा.'},
-      {'title': 'Aadhaar – UIDAI', 'department': 'Unique Identification Authority of India', 'url': 'https://myaadhaar.uidai.gov.in/CheckAadhaarStatus', 'help': 'UIDAI च्या अधिकृत पोर्टलवर Aadhaar नोंदणी/अपडेट स्थिती तपासा.'},
-    ];
     return Scaffold(
-      appBar: AppBar(title: const Text('अधिकृत वेबसाइट व अर्ज स्टेटस'), backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: const Color(0xFFFCE4EC), borderRadius: BorderRadius.circular(16)),
-            child: const Row(children: [
-              Icon(Icons.verified_user_outlined, color: Color(0xFFE91E63), size: 30),
-              SizedBox(width: 12),
-              Expanded(child: Text('अर्ज आणि स्टेटस तपासण्यासाठी संबंधित अधिकृत पोर्टल वापरा.', style: TextStyle(fontWeight: FontWeight.w600))),
-            ]),
-          ),
-          const SizedBox(height: 14),
-          for (final item in items)
-            Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(item['title']!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(item['department']!, style: const TextStyle(color: Colors.black54, fontSize: 12)),
-                  const SizedBox(height: 8),
-                  Text(item['help']!),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
-                      onPressed: () => _open(context, item['url']!),
-                      icon: const Icon(Icons.open_in_new),
-                      label: const Text('अधिकृत वेबसाइट उघडा'),
-                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
-                    ),
+      appBar: AppBar(
+        title: Text(widget.language == 'English' ? 'Official Government Websites' : widget.language == 'हिंदी' ? 'आधिकारिक सरकारी वेबसाइट' : 'अधिकृत सरकारी वेबसाइट'),
+        backgroundColor: const Color(0xFFE91E63),
+        foregroundColor: Colors.white,
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _managed,
+        builder: (context, snapshot) {
+          final managed = snapshot.data ?? <Map<String, dynamic>>[];
+          final byId = <String, Map<String, dynamic>>{};
+          for (var index = 0; index < _defaults.length; index++) {
+            final item = _defaults[index];
+            byId[item['id']!] = {'id': item['id'], 'payload': {...item, 'order': index + 1}};
+          }
+          for (final item in managed) {
+            final id = item['id']?.toString() ?? '';
+            final payload = item['payload'];
+            if (id.isNotEmpty && payload is Map) {
+              byId[id] = {'id': id, 'payload': Map<String, dynamic>.from(payload)};
+            }
+          }
+          var items = byId.values.where((item) {
+            final payload = Map<String, dynamic>.from(item['payload'] as Map);
+            if (payload['isPublished'] == false || payload['hideBuiltIn'] == true) return false;
+            final q = _search.text.trim().toLowerCase();
+            final searchable = [
+              _text(payload, 'title'), payload['department'], payload['category'],
+              _text(payload, 'help'), payload['url']
+            ].join(' ').toLowerCase();
+            final categoryOk = _category == 'सर्व' || payload['category'] == _category;
+            return categoryOk && (q.isEmpty || searchable.contains(q));
+          }).toList();
+          items.sort((a, b) {
+            final pa = Map<String, dynamic>.from(a['payload'] as Map);
+            final pb = Map<String, dynamic>.from(b['payload'] as Map);
+            return (pa['order'] is num ? pa['order'] as num : 9999).compareTo(pb['order'] is num ? pb['order'] as num : 9999);
+          });
+          final categories = <String>{'सर्व', ...items.map((e) => (e['payload'] as Map)['category']?.toString() ?? 'इतर')}.toList();
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: widget.language == 'English' ? 'Search service or department' : widget.language == 'हिंदी' ? 'सेवा या विभाग खोजें' : 'सेवा किंवा विभाग शोधा',
+                    filled: true,
+                    fillColor: const Color(0xFFFCE4EC),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
                   ),
-                ]),
+                ),
               ),
-            ),
-          const SizedBox(height: 8),
-          const Text('सुरक्षा सूचना: NiMo मध्ये OTP, पासवर्ड किंवा सरकारी पोर्टलचे लॉगिन तपशील देऊ नका. अशी माहिती फक्त अधिकृत वेबसाइटवरच भरा.', style: TextStyle(color: Colors.black54, fontSize: 12)),
-        ],
+              SizedBox(
+                height: 48,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: categories.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) => ChoiceChip(
+                    label: Text(categories[index]),
+                    selected: _category == categories[index],
+                    onSelected: (_) => setState(() => _category = categories[index]),
+                    selectedColor: const Color(0xFFF8BBD0),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: snapshot.connectionState != ConnectionState.done && managed.isEmpty
+                    ? const Center(child: CircularProgressIndicator())
+                    : items.isEmpty
+                        ? const Center(child: Text('शोधाशी जुळणारी सेवा आढळली नाही.'))
+                        : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+                            itemCount: items.length,
+                            itemBuilder: (context, index) {
+                              final payload = Map<String, dynamic>.from(items[index]['payload'] as Map);
+                              final title = _text(payload, 'title');
+                              final help = _text(payload, 'help');
+                              final url = payload['url']?.toString() ?? '';
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(children: [
+                                        const Icon(Icons.verified_outlined, color: Color(0xFFE91E63)),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
+                                      ]),
+                                      const SizedBox(height: 5),
+                                      Text(payload['department']?.toString() ?? '', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                                      if (help.isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        Text(help),
+                                      ],
+                                      if ((payload['statusInstructions'] ?? '').toString().isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        Text('स्टेटस तपासणी: ${payload['statusInstructions']}', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+                                      ],
+                                      const SizedBox(height: 8),
+                                      Text(url, style: const TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                                      const SizedBox(height: 8),
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: FilledButton.icon(
+                                          onPressed: () => _open(url),
+                                          icon: const Icon(Icons.open_in_new),
+                                          label: Text(widget.language == 'English' ? 'Open official website' : widget.language == 'हिंदी' ? 'आधिकारिक वेबसाइट खोलें' : 'अधिकृत वेबसाइट उघडा'),
+                                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  widget.language == 'English'
+                      ? 'Security: Never share OTPs or passwords with NiMo. Enter them only on the official government portal.'
+                      : widget.language == 'हिंदी'
+                          ? 'सुरक्षा: OTP या पासवर्ड NiMo में साझा न करें। इन्हें केवल आधिकारिक पोर्टल पर दर्ज करें।'
+                          : 'सुरक्षा सूचना: NiMo मध्ये OTP / पासवर्ड देऊ नका. ते फक्त अधिकृत सरकारी पोर्टलवरच भरा.',
+                  style: const TextStyle(color: Colors.black54, fontSize: 11),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

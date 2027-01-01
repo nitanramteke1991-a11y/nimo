@@ -215,7 +215,139 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
     }
   }
 
+  Future<void> _editOfficialWebsite({Map<String, dynamic>? record}) async {
+    final payload = record?['payload'] is Map
+        ? Map<String, dynamic>.from(record!['payload'] as Map)
+        : <String, dynamic>{};
+    final id = TextEditingController(text: record?['id']?.toString() ?? 'official-' + DateTime.now().millisecondsSinceEpoch.toString() + '');
+    final titleMr = TextEditingController(text: (payload['titleMr'] ?? payload['title'] ?? '').toString());
+    final titleHi = TextEditingController(text: (payload['titleHi'] ?? '').toString());
+    final titleEn = TextEditingController(text: (payload['titleEn'] ?? '').toString());
+    final department = TextEditingController(text: (payload['department'] ?? '').toString());
+    final category = TextEditingController(text: (payload['category'] ?? 'इतर सरकारी सेवा').toString());
+    final url = TextEditingController(text: (payload['url'] ?? '').toString());
+    final helpMr = TextEditingController(text: (payload['helpMr'] ?? payload['help'] ?? '').toString());
+    final helpHi = TextEditingController(text: (payload['helpHi'] ?? '').toString());
+    final helpEn = TextEditingController(text: (payload['helpEn'] ?? '').toString());
+    final status = TextEditingController(text: (payload['statusInstructions'] ?? '').toString());
+    final order = TextEditingController(text: (payload['order'] ?? 100).toString());
+    final formKey = GlobalKey<FormState>();
+    var published = payload['isPublished'] == true;
+    var hideBuiltIn = payload['hideBuiltIn'] == true;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refreshDialog) => AlertDialog(
+          title: Text(record == null ? 'नवीन अधिकृत वेबसाइट' : 'अधिकृत वेबसाइट संपादित करा'),
+          content: SizedBox(
+            width: 560,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: id,
+                      enabled: record == null,
+                      decoration: const InputDecoration(labelText: 'Record ID *'),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        final validChars = text.runes.every((r) =>
+                            (r >= 48 && r <= 57) || (r >= 65 && r <= 90) ||
+                            (r >= 97 && r <= 122) || r == 45 || r == 95);
+                        return text.isNotEmpty && text.length <= 120 && validChars ? null : 'ID मध्ये फक्त English अक्षरे, अंक, _ आणि - वापरा.';
+                      },
+                    ),
+                    TextFormField(controller: titleMr, decoration: const InputDecoration(labelText: 'सेवेचे नाव (मराठी) *'), validator: (v) => v == null || v.trim().isEmpty ? 'मराठी नाव आवश्यक आहे.' : null),
+                    TextFormField(controller: titleHi, decoration: const InputDecoration(labelText: 'सेवेचे नाव (हिंदी)')),
+                    TextFormField(controller: titleEn, decoration: const InputDecoration(labelText: 'सेवेचे नाव (English)')),
+                    TextFormField(controller: department, decoration: const InputDecoration(labelText: 'विभाग / मंत्रालय')),
+                    TextFormField(controller: category, decoration: const InputDecoration(labelText: 'विभागणी / Category')),
+                    TextFormField(
+                      controller: url,
+                      keyboardType: TextInputType.url,
+                      decoration: const InputDecoration(labelText: 'अधिकृत वेबसाइट URL (HTTPS) *'),
+                      validator: (value) {
+                        final uri = Uri.tryParse((value ?? '').trim());
+                        return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty
+                            ? null : 'फक्त वैध HTTPS लिंक द्या.';
+                      },
+                    ),
+                    TextFormField(controller: helpMr, maxLines: 3, decoration: const InputDecoration(labelText: 'वापरण्याची सूचना (मराठी)')),
+                    TextFormField(controller: helpHi, maxLines: 3, decoration: const InputDecoration(labelText: 'वापरण्याची सूचना (हिंदी)')),
+                    TextFormField(controller: helpEn, maxLines: 3, decoration: const InputDecoration(labelText: 'वापरण्याची सूचना (English)')),
+                    TextFormField(controller: status, maxLines: 2, decoration: const InputDecoration(labelText: 'Acknowledgement / URN / EID स्टेटस सूचना')),
+                    TextFormField(controller: order, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'दाखवण्याचा क्रम (लहान क्रमांक आधी)')),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('ग्राहकांना प्रकाशित करा'),
+                      subtitle: const Text('बंद ठेवल्यास ग्राहकांच्या यादीत दिसणार नाही.'),
+                      value: published,
+                      onChanged: (value) => refreshDialog(() => published = value),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Default यादीतील त्याच ID ची लिंक लपवा'),
+                      subtitle: const Text('उदा. aaple-sarkar किंवा aadhaar ID साठी. ही नोंद प्रकाशित असणे आवश्यक आहे.'),
+                      value: hideBuiltIn,
+                      onChanged: (value) => refreshDialog(() => hideBuiltIn = value),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द करा')),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+              },
+              child: const Text('सेव्ह करा'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      try {
+        final mr = titleMr.text.trim();
+        await widget.api.saveAdminContent('officialWebsites', id.text.trim(), {
+          'title': mr,
+          'titleMr': mr,
+          'titleHi': titleHi.text.trim(),
+          'titleEn': titleEn.text.trim(),
+          'department': department.text.trim(),
+          'category': category.text.trim(),
+          'url': url.text.trim(),
+          'help': helpMr.text.trim(),
+          'helpMr': helpMr.text.trim(),
+          'helpHi': helpHi.text.trim(),
+          'helpEn': helpEn.text.trim(),
+          'statusInstructions': status.text.trim(),
+          'order': int.tryParse(order.text.trim()) ?? 100,
+          'isPublished': published,
+          'hideBuiltIn': hideBuiltIn,
+        });
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('अधिकृत वेबसाइटची माहिती सेव्ह झाली.')));
+        _reload();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('माहिती सेव्ह झाली नाही: $error')));
+      }
+    }
+    for (final controller in [id, titleMr, titleHi, titleEn, department, category, url, helpMr, helpHi, helpEn, status, order]) {
+      controller.dispose();
+    }
+  }
+
   Future<void> _edit({Map<String, dynamic>? record}) async {
+    if (_collection == 'officialWebsites') {
+      await _editOfficialWebsite(record: record);
+      return;
+    }
     if (_collection == 'shortVideos') {
       await _editShortVideo(record: record);
       return;
