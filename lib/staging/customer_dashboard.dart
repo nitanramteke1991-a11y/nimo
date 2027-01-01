@@ -754,6 +754,8 @@ class CustomerApplicationDetailScreen extends StatefulWidget {
 class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDetailScreen> {
   late Future<Map<String, dynamic>> _application;
   late Future<List<Map<String, dynamic>>> _documents;
+  late Future<List<Map<String, dynamic>>> _resubmissionRequests;
+  bool _uploadingCorrection = false;
   bool _downloading = false;
   bool _paying = false;
   NimoRazorpayCheckout? _checkout;
@@ -767,6 +769,7 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
   void _load() {
     _application = widget.api.getApplication(widget.applicationId);
     _documents = widget.api.getApplicationDocuments(widget.applicationId);
+    _resubmissionRequests = widget.api.getResubmissionRequests(widget.applicationId);
   }
 
   @override
@@ -868,6 +871,59 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
     }
   }
 
+  Future<void> _uploadCorrectionDocument() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty || !mounted) return;
+      final file = picked.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) throw const NimoApiException('फाईल वाचता आली नाही.');
+      final extension = (file.extension ?? '').toLowerCase();
+      final contentType = extension == 'pdf'
+          ? 'application/pdf'
+          : (extension == 'png' ? 'image/png' : 'image/jpeg');
+      setState(() => _uploadingCorrection = true);
+      await widget.api.uploadApplicationDocument(
+        widget.applicationId,
+        bytes,
+        fileName: file.name,
+        contentType: contentType,
+      );
+      if (!mounted) return;
+      setState(() {
+        _documents = widget.api.getApplicationDocuments(widget.applicationId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('कागदपत्र अपलोड झाले. आता “पुन्हा पाठवा” दाबा.')));
+    } catch (error) {
+      if (mounted) {
+        final message = error is NimoApiException ? error.message : 'कागदपत्र अपलोड झाले नाही.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingCorrection = false);
+    }
+  }
+
+  Future<void> _submitCorrection(String requestId) async {
+    setState(() => _uploadingCorrection = true);
+    try {
+      await widget.api.submitApplicationResubmission(widget.applicationId, requestId);
+      if (!mounted) return;
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('माहिती / कागदपत्रे Manager कडे पुन्हा पाठवली.')));
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is NimoApiException ? error.message : 'माहिती पुन्हा पाठवता आली नाही.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _uploadingCorrection = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -923,6 +979,68 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
                   const Text('अर्जाची स्थिती बदलल्यास NiMo मधील उपलब्ध सूचना तपासा. पेमेंटची अंतिम खात्री अधिकृत पेमेंट पावतीवरूनच करा.', style: TextStyle(color: Colors.black54)),
                 ]),
               ));
+            },
+          ),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _resubmissionRequests,
+            builder: (context, requestSnapshot) {
+              if (requestSnapshot.connectionState != ConnectionState.done || requestSnapshot.hasError) {
+                return const SizedBox.shrink();
+              }
+              final openRequests = (requestSnapshot.data ?? [])
+                  .where((request) => request['status'] == 'requested')
+                  .toList();
+              if (openRequests.isEmpty) return const SizedBox.shrink();
+              final request = openRequests.first;
+              final missing = request['missingItems'] is List
+                  ? (request['missingItems'] as List).whereType<String>().toList()
+                  : <String>[];
+              final requestId = request['id']?.toString() ?? '';
+              return Card(
+                color: const Color(0xFFFFF3E0),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Row(children: [
+                      Icon(Icons.info_outline, color: Colors.deepOrange),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('काही माहिती / कागदपत्रे पुन्हा पाठवा', style: TextStyle(fontWeight: FontWeight.bold))),
+                    ]),
+                    const SizedBox(height: 8),
+                    ...missing.map((item) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('•  '),
+                        Expanded(child: Text(item)),
+                      ]),
+                    )),
+                    if ((request['note']?.toString() ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text('सूचना: ${request['note']}'),
+                    ],
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _uploadingCorrection ? null : _uploadCorrectionDocument,
+                        icon: const Icon(Icons.upload_file),
+                        label: Text(_uploadingCorrection ? 'अपलोड होत आहे...' : 'नवीन कागदपत्र अपलोड करा'),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _uploadingCorrection || requestId.isEmpty ? null : () => _submitCorrection(requestId),
+                        icon: const Icon(Icons.send),
+                        label: const Text('माहिती / कागदपत्रे पुन्हा पाठवा'),
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
+                      ),
+                    ),
+                    const Text('मागितलेली कागदपत्रे अपलोड केल्यानंतरच पुन्हा पाठवा.'),
+                  ]),
+                ),
+              );
             },
           ),
           const SizedBox(height: 16),
