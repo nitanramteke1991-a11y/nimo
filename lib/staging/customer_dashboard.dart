@@ -1,6 +1,12 @@
+import 'dart:io';
+
+import 'package:cross_file/cross_file.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:carousel_slider/carousel_slider.dart';
+import 'package:flutter_pdfview/flutter_pdfview.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:nimo/screens/login/login_screen.dart';
@@ -447,12 +453,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         children: [
           _customerDocumentCollection(
             future: _offlineForms,
+            collection: 'offlineForms',
             title: _t(mr: 'ऑफलाइन अर्ज व दाखले', hi: 'ऑफलाइन आवेदन व प्रमाणपत्र', en: 'Offline Forms & Certificates'),
             empty: _t(mr: 'Admin कडून PDF अर्ज उपलब्ध होतील.', hi: 'Admin द्वारा PDF फॉर्म उपलब्ध होंगे।', en: 'PDF forms will appear here when published by Admin.'),
             icon: Icons.picture_as_pdf_outlined,
           ),
           _customerDocumentCollection(
             future: _governmentResolutions,
+            collection: 'governmentResolutions',
             title: _t(mr: 'शासन निर्णय (GR)', hi: 'शासन निर्णय (GR)', en: 'Government Resolutions (GR)'),
             empty: _t(mr: 'प्रकाशित शासन निर्णय येथे दिसतील.', hi: 'प्रकाशित शासन निर्णय यहाँ दिखाई देंगे।', en: 'Published Government Resolutions will appear here.'),
             icon: Icons.account_balance_outlined,
@@ -495,6 +503,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
 
   Widget _customerDocumentCollection({
     required Future<List<Map<String, dynamic>>> future,
+    required String collection,
     required String title,
     required String empty,
     required IconData icon,
@@ -517,7 +526,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       }).toList();
       final visible = records.where((record) {
         final payload = Map<String, dynamic>.from(record['payload'] as Map);
-        return customerDocumentUri(
+        return payload['hasDocument'] == true || customerDocumentUri(
           payload['pdfUrl']?.toString() ??
           payload['fileUrl']?.toString() ??
           payload['sourceUrl']?.toString() ??
@@ -547,12 +556,14 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
               leading: Icon(icon, color: const Color(0xFFE91E63)),
               title: Text(name.isEmpty ? record['id']?.toString() ?? title : name, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text([if (department.isNotEmpty) department, if (description.isNotEmpty) description].join(' • '), maxLines: 2, overflow: TextOverflow.ellipsis),
-              trailing: const Icon(Icons.open_in_new, color: Color(0xFFE91E63)),
-              onTap: uri == null ? null : () async {
-                if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('दस्तऐवज उघडता आला नाही.')));
-                }
-              },
+              trailing: Icon(payload['hasDocument'] == true ? Icons.picture_as_pdf : Icons.open_in_new, color: const Color(0xFFE91E63)),
+              onTap: payload['hasDocument'] == true
+                  ? () => _openPrivatePdf(collection, record['id']?.toString() ?? '', name.isEmpty ? title : name)
+                  : uri == null ? null : () async {
+                      if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('दस्तऐवज उघडता आला नाही.')));
+                      }
+                    },
             ),
           );
         }),
@@ -560,6 +571,23 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       ]);
     },
   );
+
+  Future<void> _openPrivatePdf(String collection, String recordId, String title) async {
+    if (recordId.isEmpty) return;
+    try {
+      final bytes = await widget.api.downloadCustomerContentPdf(collection, recordId);
+      final directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/nimo-${collection}-${recordId}.pdf');
+      await file.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => CustomerPdfPreviewScreen(filePath: file.path, title: title),
+      ));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF उघडता आली नाही: $error')));
+    }
+  }
 
   Widget _serviceTile(Map<String, dynamic> item) {
     final id = item['id']?.toString() ?? '';
@@ -843,4 +871,33 @@ class _CustomerApplyScreenState extends State<CustomerApplyScreen> {
       ),
     );
   }
+}
+
+class CustomerPdfPreviewScreen extends StatelessWidget {
+  const CustomerPdfPreviewScreen({required this.filePath, required this.title, super.key});
+  final String filePath;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      backgroundColor: const Color(0xFFE91E63),
+      foregroundColor: Colors.white,
+      actions: [
+        IconButton(
+          tooltip: 'PDF शेअर करा',
+          icon: const Icon(Icons.share_outlined),
+          onPressed: () => Share.shareXFiles([XFile(filePath)], text: title),
+        ),
+      ],
+    ),
+    body: PDFView(
+      filePath: filePath,
+      enableSwipe: true,
+      swipeHorizontal: false,
+      autoSpacing: true,
+      pageFling: true,
+    ),
+  );
 }
