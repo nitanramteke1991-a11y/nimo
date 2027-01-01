@@ -332,6 +332,14 @@ class NimoStagingApi {
     return Map<String, dynamic>.from(data);
   }
 
+
+  Future<List<Map<String, dynamic>>> getMyPayments() async {
+    final payload = await _request('GET', '/payments/me');
+    final data = payload['data'];
+    if (data is! List) throw const NimoApiException('पेमेंट इतिहास मिळाला नाही.');
+    return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
   Future<Map<String, dynamic>> getMyWallet() async {
     final payload = await _request('GET', '/wallet/me');
     final data = payload['data'];
