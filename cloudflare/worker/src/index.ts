@@ -646,8 +646,8 @@ const worker = {
       }
     }
 
-    const resubmissionSubmitMatch = /^\\/applications\\/([^/]+)\\/resubmission-requests\\/([^/]+)\\/submit$/.exec(pathname);
-    const resubmissionCollectionMatch = /^\\/applications\\/([^/]+)\\/resubmission-requests$/.exec(pathname);
+    const resubmissionSubmitMatch = /^\/applications\/([^/]+)\/resubmission-requests\/([^/]+)\/submit$/.exec(pathname);
+    const resubmissionCollectionMatch = /^\/applications\/([^/]+)\/resubmission-requests$/.exec(pathname);
     if (resubmissionSubmitMatch || resubmissionCollectionMatch) {
       const auth = await requireIdentity(request, env);
       if (auth.response) return auth.response;
