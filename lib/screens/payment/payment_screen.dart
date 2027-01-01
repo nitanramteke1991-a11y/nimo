@@ -1,5 +1,4 @@
 
-import 'dart:convert';
 import 'dart:developer';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -215,7 +214,7 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
   pay() async {
     if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
       try {
-        if (!widget.addPaymentToWallet && (widget.application?.id.isNotEmpty != true)) {
+        if (!widget.addPaymentToWallet && ((widget.application?.id ?? '').isNotEmpty != true)) {
           throw const NimoApiException('अर्ज क्रमांक उपलब्ध नाही.');
         }
         final api = NimoStagingApi();
