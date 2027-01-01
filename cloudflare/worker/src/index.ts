@@ -673,7 +673,7 @@ const worker = {
           return jsonResponse({ data }, 201);
         }
         if (request.method === "POST" && resubmissionSubmitMatch && requestId) {
-          const data = await submitApplicationResubmission(env.DB, auth.identity!, applicationId, requestId);
+          const data = await submitApplicationResubmission(env.DB, auth.identity!, applicationId, requestId, (await readJsonBody(request))?.responseText);
           return jsonResponse({ data });
         }
         return jsonResponse({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed for resubmission route" } }, 405);
