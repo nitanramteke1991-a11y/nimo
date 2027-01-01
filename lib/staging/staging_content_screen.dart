@@ -99,7 +99,124 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
     }
   }
 
+  Future<void> _editShortVideo({Map<String, dynamic>? record}) async {
+    final payload = record?['payload'] is Map
+        ? Map<String, dynamic>.from(record!['payload'] as Map)
+        : <String, dynamic>{};
+    final id = record?['id']?.toString() ?? 'scheme-video-${DateTime.now().millisecondsSinceEpoch}';
+    final titleMr = TextEditingController(text: (payload['titleMr'] ?? payload['title'] ?? '').toString());
+    final titleHi = TextEditingController(text: (payload['titleHi'] ?? '').toString());
+    final titleEn = TextEditingController(text: (payload['titleEn'] ?? '').toString());
+    final descriptionMr = TextEditingController(text: (payload['descriptionMr'] ?? payload['description'] ?? '').toString());
+    final descriptionHi = TextEditingController(text: (payload['descriptionHi'] ?? '').toString());
+    final descriptionEn = TextEditingController(text: (payload['descriptionEn'] ?? '').toString());
+    final eligibilityMr = TextEditingController(text: (payload['eligibilityMr'] ?? payload['eligibility'] ?? '').toString());
+    final eligibilityHi = TextEditingController(text: (payload['eligibilityHi'] ?? '').toString());
+    final eligibilityEn = TextEditingController(text: (payload['eligibilityEn'] ?? '').toString());
+    final documents = TextEditingController(text: (payload['requiredDocuments'] is List ? (payload['requiredDocuments'] as List).join(', ') : payload['requiredDocuments']?.toString() ?? ''));
+    final applyUrl = TextEditingController(text: (payload['applyUrl'] ?? '').toString());
+    final formKey = GlobalKey<FormState>();
+    var isPublished = payload['isPublished'] == true;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refreshDialog) => AlertDialog(
+          title: Text(record == null ? 'नवीन योजना व्हिडिओ' : 'योजना व्हिडिओ संपादित करा'),
+          content: SizedBox(
+            width: 560,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Record ID: $id', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                    const SizedBox(height: 10),
+                    TextFormField(controller: titleMr, decoration: const InputDecoration(labelText: 'योजनेचे शीर्षक (मराठी) *'), validator: (v) => v == null || v.trim().isEmpty ? 'मराठी शीर्षक आवश्यक आहे.' : null),
+                    TextFormField(controller: titleHi, decoration: const InputDecoration(labelText: 'योजनेचे शीर्षक (हिंदी)')),
+                    TextFormField(controller: titleEn, decoration: const InputDecoration(labelText: 'योजनेचे शीर्षक (English)')),
+                    const SizedBox(height: 8),
+                    TextFormField(controller: descriptionMr, maxLines: 3, decoration: const InputDecoration(labelText: 'व्हिडिओ माहिती (मराठी)')),
+                    TextFormField(controller: descriptionHi, maxLines: 3, decoration: const InputDecoration(labelText: 'व्हिडिओ माहिती (हिंदी)')),
+                    TextFormField(controller: descriptionEn, maxLines: 3, decoration: const InputDecoration(labelText: 'व्हिडिओ माहिती (English)')),
+                    const SizedBox(height: 8),
+                    TextFormField(controller: eligibilityMr, decoration: const InputDecoration(labelText: 'पात्रता (मराठी)')),
+                    TextFormField(controller: eligibilityHi, decoration: const InputDecoration(labelText: 'पात्रता (हिंदी)')),
+                    TextFormField(controller: eligibilityEn, decoration: const InputDecoration(labelText: 'पात्रता (English)')),
+                    TextFormField(controller: documents, maxLines: 2, decoration: const InputDecoration(labelText: 'आवश्यक कागदपत्रे', helperText: 'स्वल्पविरामाने वेगवेगळी नावे लिहा.')),
+                    TextFormField(
+                      controller: applyUrl,
+                      keyboardType: TextInputType.url,
+                      decoration: const InputDecoration(labelText: 'अर्जाची अधिकृत HTTPS लिंक'),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return null;
+                        final uri = Uri.tryParse(v.trim());
+                        return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty
+                            ? null : 'फक्त वैध HTTPS लिंक द्या.';
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('ग्राहकांना प्रकाशित करा'),
+                      subtitle: const Text('प्रकाशित केल्यावरच Play मध्ये व्हिडिओ दिसेल.'),
+                      value: isPublished,
+                      onChanged: (value) => refreshDialog(() => isPublished = value),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द करा')),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+              },
+              child: const Text('सेव्ह करा'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      try {
+        final mr = titleMr.text.trim();
+        await widget.api.saveAdminContent('shortVideos', id, {
+          'title': mr,
+          'titleMr': mr,
+          'titleHi': titleHi.text.trim(),
+          'titleEn': titleEn.text.trim(),
+          'schemeName': mr,
+          'description': descriptionMr.text.trim(),
+          'descriptionMr': descriptionMr.text.trim(),
+          'descriptionHi': descriptionHi.text.trim(),
+          'descriptionEn': descriptionEn.text.trim(),
+          'eligibility': eligibilityMr.text.trim(),
+          'eligibilityMr': eligibilityMr.text.trim(),
+          'eligibilityHi': eligibilityHi.text.trim(),
+          'eligibilityEn': eligibilityEn.text.trim(),
+          'requiredDocuments': documents.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
+          'applyUrl': applyUrl.text.trim(),
+          'isPublished': isPublished,
+        });
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('योजना व्हिडिओची माहिती सेव्ह झाली. आता MP4 अपलोड करा.')));
+        _reload();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('माहिती सेव्ह झाली नाही: $error')));
+      }
+    }
+    for (final controller in [titleMr, titleHi, titleEn, descriptionMr, descriptionHi, descriptionEn, eligibilityMr, eligibilityHi, eligibilityEn, documents, applyUrl]) {
+      controller.dispose();
+    }
+  }
+
   Future<void> _edit({Map<String, dynamic>? record}) async {
+    if (_collection == 'shortVideos') return _editShortVideo(record: record);
     final idController = TextEditingController(
       text: record?['id']?.toString() ??
           (_collection == 'newsBanners' ? 'youtubeVideos' : 'news-${DateTime.now().millisecondsSinceEpoch}'),
