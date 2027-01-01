@@ -702,6 +702,17 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                   leading: const Icon(Icons.description, color: Color(0xFFE91E63)),
                   title: Text('अर्ज क्र. ${item['application_number'] ?? item['id'] ?? '-'}'),
                   subtitle: Text('स्थिती: ${item['status'] ?? '-'}  •  पेमेंट: ${item['payment_status'] ?? '-'}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    final id = item['id']?.toString() ?? '';
+                    if (id.isEmpty) return;
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => CustomerApplicationDetailScreen(
+                        api: widget.api,
+                        applicationId: id,
+                      ),
+                    ));
+                  },
                 ),
               );
             },
@@ -723,6 +734,137 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
 
   Widget _emptyCard(String message) => Card(
     child: Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(message))),
+  );
+}
+
+class CustomerApplicationDetailScreen extends StatefulWidget {
+  const CustomerApplicationDetailScreen({
+    required this.api,
+    required this.applicationId,
+    super.key,
+  });
+  final NimoStagingApi api;
+  final String applicationId;
+
+  @override
+  State<CustomerApplicationDetailScreen> createState() => _CustomerApplicationDetailScreenState();
+}
+
+class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDetailScreen> {
+  late Future<Map<String, dynamic>> _application;
+  late Future<List<Map<String, dynamic>>> _documents;
+  bool _downloading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    _application = widget.api.getApplication(widget.applicationId);
+    _documents = widget.api.getApplicationDocuments(widget.applicationId);
+  }
+
+  String _date(dynamic value) {
+    final parsed = DateTime.tryParse(value?.toString() ?? '');
+    if (parsed == null) return 'माहिती उपलब्ध नाही';
+    final local = parsed.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}-${local.month.toString().padLeft(2, '0')}-${local.year}';
+  }
+
+  Future<void> _download(Map<String, dynamic> document) async {
+    if (_downloading) return;
+    final id = document['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+    setState(() => _downloading = true);
+    try {
+      final bytes = await widget.api.downloadApplicationDocument(widget.applicationId, id);
+      final rawName = document['originalName']?.toString() ?? 'NiMo-document';
+      final safeName = rawName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/$safeName');
+      await file.writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles([XFile(file.path)], text: 'NiMo अर्जाचे कागदपत्र');
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('कागदपत्र मिळाले नाही: $error')));
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('अर्जाची माहिती'),
+      backgroundColor: const Color(0xFFE91E63),
+      foregroundColor: Colors.white,
+    ),
+    body: RefreshIndicator(
+      onRefresh: () async {
+        setState(_load);
+        try { await Future.wait([_application, _documents]); } catch (_) {}
+      },
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          FutureBuilder<Map<String, dynamic>>(
+            future: _application,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) return const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()));
+              if (snapshot.hasError || !snapshot.hasData) return const Text('अर्जाची माहिती लोड झाली नाही. खाली ओढून पुन्हा प्रयत्न करा.');
+              final item = snapshot.data!;
+              return Card(child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('अर्ज क्र. ${item['application_number'] ?? item['id'] ?? '-'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Divider(height: 24),
+                  _detailRow('अर्जाची स्थिती', item['status']?.toString() ?? '-'),
+                  _detailRow('पेमेंट स्थिती', item['payment_status']?.toString() ?? '-'),
+                  _detailRow('अर्ज दिनांक', _date(item['created_at'])),
+                  _detailRow('शेवटचा बदल', _date(item['updated_at'])),
+                  const SizedBox(height: 8),
+                  const Text('अर्जाची स्थिती बदलल्यास NiMo मधील उपलब्ध सूचना तपासा. पेमेंटची अंतिम खात्री अधिकृत पेमेंट पावतीवरूनच करा.', style: TextStyle(color: Colors.black54)),
+                ]),
+              ));
+            },
+          ),
+          const SizedBox(height: 16),
+          const Text('अर्जाशी संबंधित कागदपत्रे', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _documents,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+              if (snapshot.hasError) return const Text('कागदपत्रांची यादी उपलब्ध नाही. खाली ओढून पुन्हा प्रयत्न करा.');
+              final docs = snapshot.data ?? [];
+              if (docs.isEmpty) return const Text('या अर्जासाठी ग्राहकाला दाखवण्यायोग्य कागदपत्रे उपलब्ध नाहीत.');
+              return Column(children: docs.map((doc) => Card(
+                child: ListTile(
+                  leading: const Icon(Icons.insert_drive_file_outlined, color: Color(0xFFE91E63)),
+                  title: Text(doc['originalName']?.toString() ?? 'कागदपत्र'),
+                  subtitle: Text('${doc['kind'] ?? 'Document'} • ${_date(doc['createdAt'])}'),
+                  trailing: IconButton(
+                    tooltip: 'डाउनलोड / शेअर',
+                    onPressed: _downloading ? null : () => _download(doc),
+                    icon: const Icon(Icons.download_outlined),
+                  ),
+                ),
+              )).toList());
+            },
+          ),
+          if (_downloading) const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator()),
+        ],
+      ),
+    ),
+  );
+
+  Widget _detailRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(width: 112, child: Text(label, style: const TextStyle(color: Colors.black54))),
+      Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600))),
+    ]),
   );
 }
 
