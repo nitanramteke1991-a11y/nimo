@@ -351,7 +351,7 @@ class NimoStagingApi {
     late http.Response response;
     try {
       response = await _client.put(
-        _uri('/admin/content/shortVideos/\${Uri.encodeComponent(recordId)}/video'),
+        _uri('/admin/content/shortVideos/${Uri.encodeComponent(recordId)}/video'),
         headers: {
           'authorization': 'Bearer $token',
           'content-type': 'video/mp4',
