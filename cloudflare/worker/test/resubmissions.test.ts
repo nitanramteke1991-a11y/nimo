@@ -19,7 +19,7 @@ function makeDb(options: {
   const request = options.request ?? {
     id: "request-1", created_at: "2027-01-01T09:00:00.000Z"
   };
-  const upload = options.upload ?? { id: "doc-2" };
+  const upload = options.upload === undefined ? { id: "doc-2" } : options.upload;
   const statements: Array<{ sql: string; values: unknown[] }> = [];
   const prepare = vi.fn((sql: string) => ({
     bind: (...values: unknown[]) => {
