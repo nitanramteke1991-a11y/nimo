@@ -215,6 +215,9 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
   pay() async {
     if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
       try {
+        if (!widget.addPaymentToWallet && (widget.application?.id.isNotEmpty != true)) {
+          throw const NimoApiException('अर्ज क्रमांक उपलब्ध नाही.');
+        }
         final api = NimoStagingApi();
         final order = await api.createRazorpayOrder(
           kind: widget.addPaymentToWallet ? 'wallet_topup' : 'application',
@@ -231,8 +234,6 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
           order,
           description: widget.addPaymentToWallet ? 'NiMo Wallet Top-up' : 'NiMo Service Payment',
         );
-        if (!mounted) return;
-        setState(() => isProcessing = false);
       } catch (error) {
         if (!mounted) return;
         setState(() {
@@ -293,9 +294,18 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
                       const Icon(Icons.check_circle,
                           color: Colors.green, size: 100),
                       const SizedBox(height: 20),
-                      const Text('Payment Complete',
-                          style: TextStyle(
+                      Text(
+                          const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)
+                              ? 'पेमेंट पडताळणी सुरू आहे'
+                              : 'Payment Complete',
+                          style: const TextStyle(
                               fontSize: 24, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 10),
+                      if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false))
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 24),
+                          child: Text('पेमेंटची अंतिम खात्री सर्व्हरकडून झाल्यानंतरच अर्ज / Wallet अपडेट होईल.', textAlign: TextAlign.center),
+                        ),
                       const SizedBox(height: 10),
                       Text('Payment ID: $paymentId',
                           style: const TextStyle(fontSize: 16)),
