@@ -1096,7 +1096,7 @@ class _ShortVideoReelState extends State<ShortVideoReel> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.black.withValues(alpha: 0.12), Colors.transparent, Colors.black.withValues(alpha: 0.82)],
+                    colors: [Colors.black.withOpacity(0.12), Colors.transparent, Colors.black.withOpacity(0.82)],
                     stops: const [0, 0.35, 1],
                   ),
                 ),
