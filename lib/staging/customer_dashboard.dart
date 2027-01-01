@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter_pdfview/flutter_pdfview.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -886,7 +887,24 @@ class CustomerPdfPreviewScreen extends StatelessWidget {
       foregroundColor: Colors.white,
       actions: [
         IconButton(
-          tooltip: 'PDF शेअर करा',
+          tooltip: 'PDF डाउनलोड करा',
+          icon: const Icon(Icons.download_outlined),
+          onPressed: () async {
+            try {
+              await FilePicker.platform.saveFile(
+                dialogTitle: 'PDF जतन करा',
+                fileName: '${title.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}.pdf',
+                type: FileType.custom,
+                allowedExtensions: ['pdf'],
+                bytes: await File(filePath).readAsBytes(),
+              );
+            } catch (error) {
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF जतन करता आली नाही: $error')));
+            }
+          },
+        ),
+        IconButton(
+          tooltip: 'PDF शेअर करा / प्रिंट',
           icon: const Icon(Icons.share_outlined),
           onPressed: () => Share.shareXFiles([XFile(filePath)], text: title),
         ),
