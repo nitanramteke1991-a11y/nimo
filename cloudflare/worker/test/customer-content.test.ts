@@ -40,6 +40,19 @@ describe("Customer published content", () => {
     }]);
   });
 
+  it("signals a private Play video is available without exposing its R2 key", async () => {
+    const { db } = makeDb([
+      { document_id: "clip-1", payload_json: JSON.stringify({ title: "Clip", isPublished: true, privateMedia: { videoStorageKey: "content/shortVideos/clip-1/private.mp4" } }), updated_at: "2027-01-01" }
+    ]);
+    await expect(listCustomerContent(
+      db, { uid: "customer-1", roles: ["customer"] }, "shortVideos"
+    )).resolves.toEqual([{
+      id: "clip-1",
+      payload: { title: "Clip", isPublished: true, hasVideo: true },
+      updatedAt: "2027-01-01"
+    }]);
+  });
+
   it("rejects non-customer identities", async () => {
     const { db, prepare } = makeDb([]);
     await expect(listCustomerContent(
