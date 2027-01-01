@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:cross_file/cross_file.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:carousel_slider/carousel_slider.dart';
@@ -930,13 +929,15 @@ class CustomerPdfPreviewScreen extends StatelessWidget {
           icon: const Icon(Icons.download_outlined),
           onPressed: () async {
             try {
-              await FilePicker.platform.saveFile(
+              final savedPath = await FilePicker.platform.saveFile(
                 dialogTitle: 'PDF जतन करा',
                 fileName: '${title.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}.pdf',
                 type: FileType.custom,
                 allowedExtensions: ['pdf'],
-                bytes: await File(filePath).readAsBytes(),
               );
+              if (savedPath != null) {
+                await File(savedPath).writeAsBytes(await File(filePath).readAsBytes(), flush: true);
+              }
             } catch (error) {
               if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF जतन करता आली नाही: $error')));
             }
