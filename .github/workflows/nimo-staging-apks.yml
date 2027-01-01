@@ -11,6 +11,7 @@ on:
       - feat/manager-operator-resubmission-flow
   pull_request:
     branches:
+      - feat/customer-razorpay-wallet-subscription-ui
       - feature/cloudflare-data-migration
       - feat/nimo-staging-foundation
     paths:
