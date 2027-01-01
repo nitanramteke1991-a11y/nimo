@@ -589,6 +589,17 @@ class NimoStagingApi {
         .toList();
   }
 
+  Future<List<Map<String, dynamic>>> getNotifications() async {
+    final payload = await _request('GET', '/notifications');
+    final data = payload['data'];
+    if (data is! List) throw const NimoApiException('सूचना मिळाल्या नाहीत.');
+    return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    await _request('PATCH', '/notifications/${Uri.encodeComponent(notificationId)}/read');
+  }
+
   Future<void> uploadApplicationDocument(
     String applicationId,
     Uint8List bytes, {
