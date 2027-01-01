@@ -756,6 +756,7 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
   late Future<List<Map<String, dynamic>>> _documents;
   late Future<List<Map<String, dynamic>>> _resubmissionRequests;
   bool _uploadingCorrection = false;
+  final TextEditingController _correctionTextController = TextEditingController();
   bool _downloading = false;
   bool _paying = false;
   NimoRazorpayCheckout? _checkout;
@@ -775,6 +776,7 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
   @override
   void dispose() {
     _checkout?.dispose();
+    _correctionTextController.dispose();
     super.dispose();
   }
 
@@ -911,8 +913,13 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
   Future<void> _submitCorrection(String requestId) async {
     setState(() => _uploadingCorrection = true);
     try {
-      await widget.api.submitApplicationResubmission(widget.applicationId, requestId);
+      await widget.api.submitApplicationResubmission(
+        widget.applicationId,
+        requestId,
+        responseText: _correctionTextController.text,
+      );
       if (!mounted) return;
+      _correctionTextController.clear();
       setState(_load);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('माहिती / कागदपत्रे Manager कडे पुन्हा पाठवली.')));
     } catch (error) {
@@ -1019,6 +1026,16 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
                       Text('सूचना: ${request['note']}'),
                     ],
                     const SizedBox(height: 12),
+                    TextField(
+                      controller: _correctionTextController,
+                      minLines: 2,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        labelText: 'मागितलेली माहिती येथे लिहा (ऐच्छिक)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
@@ -1037,7 +1054,7 @@ class _CustomerApplicationDetailScreenState extends State<CustomerApplicationDet
                         style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE91E63), foregroundColor: Colors.white),
                       ),
                     ),
-                    const Text('मागितलेली कागदपत्रे अपलोड केल्यानंतरच पुन्हा पाठवा.'),
+                    const Text('कागदपत्र अपलोड करा किंवा मागितलेली माहिती लिहा. त्यानंतर पुन्हा पाठवा.'),
                   ]),
                 ),
               );
