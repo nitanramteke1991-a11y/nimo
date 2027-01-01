@@ -106,6 +106,10 @@ export async function listCustomerContent(
     if (typeof privateMedia.storageKey === "string" && privateMedia.storageKey.startsWith(`content/${collection}/${row.document_id}/`)) {
       safePayload.hasDocument = true;
     }
+    if (collection === "shortVideos" && typeof privateMedia.videoStorageKey === "string" &&
+        privateMedia.videoStorageKey.startsWith(`content/shortVideos/${row.document_id}/`)) {
+      safePayload.hasVideo = true;
+    }
     return [{
       id: row.document_id,
       payload: safePayload,

@@ -1,0 +1,35 @@
+name: NiMo Play Flutter checks
+
+on:
+  pull_request:
+    branches:
+      - feat/customer-gr-offline-forms
+    paths:
+      - "lib/staging/customer_dashboard.dart"
+      - "lib/staging/customer_play_video.dart"
+      - "lib/staging/nimo_staging_api.dart"
+      - "lib/staging/staging_content_screen.dart"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - "test/staging/**"
+      - ".github/workflows/nimo-play-flutter-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+      - name: Install Flutter dependencies
+        run: flutter pub get
+      - name: Analyze Play and shared staging screens
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/staging/customer_dashboard.dart lib/staging/customer_play_video.dart lib/staging/nimo_staging_api.dart lib/staging/staging_content_screen.dart
+      - name: Run customer document and Play link tests
+        run: flutter test test/staging/customer_documents_test.dart test/staging/customer_play_video_test.dart
