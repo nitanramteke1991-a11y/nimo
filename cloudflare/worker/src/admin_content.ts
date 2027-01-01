@@ -6,10 +6,19 @@ export type AdminContentCollection =
   | "banners"
   | "bannerCategories"
   | "homeHeading"
-  | "app_config";
+  | "app_config"
+  | "homeSections"
+  | "liveChannels"
+  | "governmentResolutions"
+  | "offlineForms"
+  | "shortVideos"
+  | "officialWebsites"
+  | "subscriptionPlans"
+  | "supportPages"
+  | "referralSettings";
 
 const ALLOWED: ReadonlySet<string> = new Set([
-  "news", "newsBanners", "banners", "bannerCategories", "homeHeading", "app_config"
+  "news", "newsBanners", "banners", "bannerCategories", "homeHeading", "app_config", "homeSections", "liveChannels", "governmentResolutions", "offlineForms", "shortVideos", "officialWebsites", "subscriptionPlans", "supportPages", "referralSettings"
 ]);
 
 export class AdminContentError extends Error {
