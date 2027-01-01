@@ -312,7 +312,7 @@ class NimoStagingApi {
     return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
-  Future<Map<String, dynamic>> uploadCustomerContentPdf(
+  Future<Map<String, dynamic>> uploadAdminContentPdf(
     String collection,
     String recordId,
     Uint8List bytes,
