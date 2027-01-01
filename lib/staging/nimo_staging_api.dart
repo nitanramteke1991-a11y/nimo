@@ -589,6 +589,41 @@ class NimoStagingApi {
         .toList();
   }
 
+  Future<List<Map<String, dynamic>>> getResubmissionRequests(String applicationId) async {
+    final payload = await _request(
+      'GET',
+      '/applications/${Uri.encodeComponent(applicationId)}/resubmission-requests',
+    );
+    final data = payload['data'];
+    if (data is! List) throw const NimoApiException('पुन्हा मागवलेल्या माहितीची यादी मिळाली नाही.');
+    return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  Future<void> requestApplicationResubmission(
+    String applicationId, {
+    required List<String> missingItems,
+    String? note,
+  }) async {
+    await _request(
+      'POST',
+      '/applications/${Uri.encodeComponent(applicationId)}/resubmission-requests',
+      body: <String, dynamic>{
+        'missingItems': missingItems,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
+  }
+
+  Future<void> submitApplicationResubmission(
+    String applicationId,
+    String requestId,
+  ) async {
+    await _request(
+      'POST',
+      '/applications/${Uri.encodeComponent(applicationId)}/resubmission-requests/${Uri.encodeComponent(requestId)}/submit',
+    );
+  }
+
   Future<Uint8List> downloadApplicationDocument(
     String applicationId,
     String documentId,
