@@ -312,6 +312,65 @@ class NimoStagingApi {
     return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
+  Future<Map<String, dynamic>> uploadAdminShortVideo(
+    String recordId,
+    Uint8List bytes,
+    String fileName,
+  ) async {
+    if (bytes.length < 12 || bytes.length > 50 * 1024 * 1024) {
+      throw const NimoApiException('व्हिडिओ 50 MB पेक्षा लहान MP4 असावा.');
+    }
+    if (String.fromCharCodes(bytes.sublist(4, 8)) != 'ftyp') {
+      throw const NimoApiException('फक्त वैध MP4 व्हिडिओ अपलोड करा.');
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw const NimoApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw const NimoApiException('लॉगिन टोकन उपलब्ध नाही.', statusCode: 401);
+    late http.Response response;
+    try {
+      response = await _client.put(
+        _uri('/admin/content/shortVideos/${Uri.encodeComponent(recordId)}/video'),
+        headers: {
+          'authorization': 'Bearer $token',
+          'content-type': 'video/mp4',
+          'content-length': bytes.length.toString(),
+          'x-file-name': fileName,
+          'accept': 'application/json',
+        },
+        body: bytes,
+      );
+    } catch (_) {
+      throw const NimoApiException('व्हिडिओ अपलोड करताना सर्व्हरशी संपर्क झाला नाही.');
+    }
+    Map<String, dynamic> payload;
+    try {
+      final decoded = jsonDecode(response.body);
+      payload = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } catch (_) {
+      throw const NimoApiException('सर्व्हरकडून चुकीचा प्रतिसाद मिळाला.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = payload['error'];
+      final message = error is Map && error['message'] is String ? error['message'] as String : 'व्हिडिओ अपलोड झाला नाही.';
+      throw NimoApiException(message, statusCode: response.statusCode);
+    }
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('अपलोडची माहिती मिळाली नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Uri customerShortVideoUri(String recordId) =>
+      _uri('/content/shortVideos/${Uri.encodeComponent(recordId)}/video');
+
+  Future<Map<String, String>> customerVideoHeaders() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw const NimoApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw const NimoApiException('लॉगिन टोकन उपलब्ध नाही.', statusCode: 401);
+    return {'authorization': 'Bearer $token'};
+  }
+
   Future<Map<String, dynamic>> uploadAdminContentPdf(
     String collection,
     String recordId,
