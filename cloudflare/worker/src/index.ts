@@ -13,6 +13,7 @@ import { listAdminContent, getAdminContent, saveAdminContent, AdminContentError 
 import { listCustomerCatalog, createCustomerApplication, CustomerCatalogError } from "./customer_catalog";
 import { listCustomerContent, CustomerContentError } from "./customer_content";
 import { uploadContentPdf, downloadCustomerContentPdf, ContentMediaError } from "./content_media";
+import { uploadContentVideo, downloadCustomerContentVideo, ContentVideoError } from "./content_video";
 
 export interface Env {
   DB?: D1Database;
@@ -195,6 +196,58 @@ const worker = {
       } catch (error) {
         if (error instanceof ContentMediaError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
         return jsonResponse({ error: { code: "PDF_DOWNLOAD_FAILED", message: "PDF could not be retrieved" } }, 503);
+      }
+    }
+
+    const adminShortVideoMatch = /^\/admin\/content\/shortVideos\/([^/]+)\/video$/.exec(pathname);
+    if (adminShortVideoMatch && request.method === "PUT") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB || !env.DOCUMENTS) return jsonResponse({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: "Video service temporarily unavailable" } }, 503);
+      let recordId: string;
+      try { recordId = decodeURIComponent(adminShortVideoMatch[1]); }
+      catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid video record ID" } }, 400); }
+      const size = Number(request.headers.get("content-length") ?? "0");
+      if (!Number.isSafeInteger(size) || size < 12 || size > 50 * 1024 * 1024) {
+        return jsonResponse({ error: { code: "FILE_SIZE_INVALID", message: "MP4 video must be between 12 bytes and 50 MB" } }, 413);
+      }
+      if ((request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() !== "video/mp4") {
+        return jsonResponse({ error: { code: "FILE_TYPE_UNSUPPORTED", message: "Only MP4 videos are allowed" } }, 415);
+      }
+      try {
+        const bytes = await request.arrayBuffer();
+        if (bytes.byteLength !== size) return jsonResponse({ error: { code: "FILE_SIZE_MISMATCH", message: "Video size does not match Content-Length" } }, 400);
+        const result = await uploadContentVideo(env.DB, env.DOCUMENTS, auth.identity!, recordId, bytes, request.headers.get("x-file-name") ?? "video.mp4");
+        return jsonResponse({ data: result }, 201);
+      } catch (error) {
+        if (error instanceof ContentVideoError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "VIDEO_UPLOAD_FAILED", message: "Video could not be stored" } }, 503);
+      }
+    }
+
+    const customerShortVideoMatch = /^\/content\/shortVideos\/([^/]+)\/video$/.exec(pathname);
+    if (customerShortVideoMatch && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB || !env.DOCUMENTS) return jsonResponse({ error: { code: "MEDIA_STORAGE_UNAVAILABLE", message: "Video service temporarily unavailable" } }, 503);
+      let recordId: string;
+      try { recordId = decodeURIComponent(customerShortVideoMatch[1]); }
+      catch { return jsonResponse({ error: { code: "BAD_REQUEST", message: "Invalid video record ID" } }, 400); }
+      try {
+        const result = await downloadCustomerContentVideo(env.DB, env.DOCUMENTS, auth.identity!, recordId, request.headers.get("range"));
+        const headers = new Headers({
+          "content-type": "video/mp4",
+          "content-length": String(result.contentLength),
+          "content-disposition": `inline; filename="${result.fileName}"`,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "accept-ranges": "bytes"
+        });
+        if (result.contentRange) headers.set("content-range", result.contentRange);
+        return new Response(result.object.body, { status: result.status, headers });
+      } catch (error) {
+        if (error instanceof ContentVideoError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "VIDEO_DOWNLOAD_FAILED", message: "Video could not be retrieved" } }, 503);
       }
     }
 
