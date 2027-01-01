@@ -76,6 +76,29 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
     }
   }
 
+  Future<void> _uploadShortVideo(Map<String, dynamic> record) async {
+    final id = record['id']?.toString() ?? '';
+    if (id.isEmpty || _collection != 'shortVideos') return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['mp4'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) throw Exception('व्हिडिओ फाईल वाचता आली नाही.');
+      await widget.api.uploadAdminShortVideo(id, bytes, file.name);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('व्हिडिओ खाजगी Staging R2 मध्ये सुरक्षित अपलोड झाला.')));
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('व्हिडिओ अपलोड झाला नाही: $error')));
+    }
+  }
+
   Future<void> _edit({Map<String, dynamic>? record}) async {
     final idController = TextEditingController(
       text: record?['id']?.toString() ??
@@ -239,6 +262,12 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
                               tooltip: 'PDF अपलोड / बदल',
                               icon: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFFE91E63)),
                               onPressed: () => _uploadPdf(item),
+                            ),
+                          if (_collection == 'shortVideos')
+                            IconButton(
+                              tooltip: 'MP4 व्हिडिओ अपलोड / बदल',
+                              icon: const Icon(Icons.video_library_outlined, color: Color(0xFFE91E63)),
+                              onPressed: () => _uploadShortVideo(item),
                             ),
                           const Icon(Icons.edit),
                         ]),
