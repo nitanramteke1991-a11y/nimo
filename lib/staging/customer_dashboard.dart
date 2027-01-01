@@ -241,8 +241,29 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     future: _homeSections,
     builder: (context, snapshot) {
       final custom = (snapshot.data ?? []).where((item) => item['payload'] is Map && (item['payload'] as Map)['isPublished'] == true && (item['payload'] as Map)['visible'] != false).toList();
-      const defaults = ['आता चालू असलेल्या योजना', 'सर्वात जास्त लाभ घेतलेल्या योजना', 'नोकरीविषयक'];
-      final sections = custom.isEmpty ? defaults.map((title) => <String, dynamic>{'title': title}).toList() : custom.map((item) => Map<String, dynamic>.from(item['payload'] as Map)).toList();
+      const defaults = <Map<String, String>>[
+        {'key': 'current-schemes', 'title': 'आता चालू असलेल्या योजना'},
+        {'key': 'most-benefited', 'title': 'सर्वात जास्त लाभ घेतलेल्या योजना'},
+        {'key': 'jobs', 'title': 'नोकरीविषयक'},
+      ];
+      final configured = custom.map((item) => Map<String, dynamic>.from(item['payload'] as Map)).toList();
+      final sections = <Map<String, dynamic>>[];
+      for (final fallback in defaults) {
+        final match = configured.where((item) =>
+          item['sectionKey'] == fallback['key'] ||
+          item['key'] == fallback['key'] ||
+          (item['title']?.toString() ?? '') == fallback['title']
+        ).firstOrNull;
+        if (match != null && (match['visible'] == false || match['isVisible'] == false)) continue;
+        sections.add({...fallback, if (match != null) ...match});
+      }
+      for (final item in configured) {
+        final key = item['sectionKey']?.toString() ?? item['key']?.toString() ?? '';
+        final title = item['title']?.toString() ?? '';
+        final isDefault = defaults.any((entry) => entry['key'] == key || entry['title'] == title);
+        if (!isDefault && item['visible'] != false && item['isVisible'] != false && title.isNotEmpty) sections.add(item);
+      }
+      sections.sort((a, b) => ((a['sortOrder'] ?? a['order'] ?? 999) as num).compareTo((b['sortOrder'] ?? b['order'] ?? 999) as num));
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final section in sections) ...[
           Text(section['title']?.toString() ?? section['name']?.toString() ?? 'सेवा', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
