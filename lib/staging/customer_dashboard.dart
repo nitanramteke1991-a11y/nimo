@@ -165,7 +165,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           }
           setState(() => _tab = index);
         },
-        destinations: const [
+        destinations: [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: _t(mr: 'मुख्यपृष्ठ', hi: 'होम', en: 'Home')),
           NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view_rounded), label: _t(mr: 'सर्व सेवा', hi: 'सभी सेवाएँ', en: 'All Services')),
           NavigationDestination(icon: Icon(Icons.newspaper_outlined), selectedIcon: Icon(Icons.newspaper_rounded), label: _t(mr: 'बातम्या', hi: 'समाचार', en: 'News')),
