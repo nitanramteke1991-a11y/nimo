@@ -219,7 +219,7 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
     final payload = record?['payload'] is Map
         ? Map<String, dynamic>.from(record!['payload'] as Map)
         : <String, dynamic>{};
-    final id = TextEditingController(text: record?['id']?.toString() ?? 'official-\${DateTime.now().millisecondsSinceEpoch}');
+    final id = TextEditingController(text: record?['id']?.toString() ?? 'official-' + DateTime.now().millisecondsSinceEpoch.toString() + '');
     final titleMr = TextEditingController(text: (payload['titleMr'] ?? payload['title'] ?? '').toString());
     final titleHi = TextEditingController(text: (payload['titleHi'] ?? '').toString());
     final titleEn = TextEditingController(text: (payload['titleEn'] ?? '').toString());
