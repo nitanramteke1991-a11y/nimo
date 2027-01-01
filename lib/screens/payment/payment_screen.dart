@@ -44,6 +44,9 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
   late Razorpay _razorpay;
   String? orderId;
   NimoRazorpayCheckout? _stagingCheckout;
+  String? _stagingOrderId;
+  int? _stagingOrderAmountPaise;
+  bool _stagingPendingVerification = false;
 
   @override
   void initState() {
@@ -76,13 +79,17 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
 
   void _handlePaymentSuccess(PaymentSuccessResponse response) async {
     if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
-      if (!mounted) return;
-      setState(() {
-        isSuccess = true;
-        isProcessing = false;
-        paymentId = response.paymentId ?? '';
-        errorMessage = 'पेमेंट मिळाले आहे. सर्व्हर पडताळणी सुरू आहे.';
-      });
+      final id = response.paymentId ?? '';
+      if (id.isEmpty || (_stagingOrderId ?? '').isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          isSuccess = false;
+          isProcessing = false;
+          errorMessage = 'पेमेंटचा संदर्भ मिळाला नाही. पुन्हा पेमेंट करू नका; अर्ज / Wallet तपासा.';
+        });
+        return;
+      }
+      await _verifyStagingPayment(id);
       return;
     }
     final userDoc = FirebaseFirestore.instance
@@ -211,6 +218,57 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
     return firebaseOrderId;
   }
 
+  Future<void> _verifyStagingPayment(String razorpayPaymentId, {int attempts = 12}) async {
+    if (!mounted) return;
+    setState(() {
+      isProcessing = true;
+      isSuccess = false;
+      paymentId = razorpayPaymentId;
+      errorMessage = 'पेमेंटची सर्व्हरकडून पडताळणी सुरू आहे...';
+      _stagingPendingVerification = true;
+    });
+    final api = NimoStagingApi();
+    for (var attempt = 0; attempt < attempts; attempt++) {
+      if (!mounted) return;
+      try {
+        final payments = await api.getMyPayments();
+        final confirmed = payments.any((item) {
+          final sameOrder = item['provider_order_id']?.toString() == _stagingOrderId;
+          final samePayment = item['provider_payment_id']?.toString() == razorpayPaymentId;
+          final captured = item['status']?.toString().toLowerCase() == 'captured';
+          final sameAmount = item['amount_paise'] is num &&
+              item['amount_paise'] == _stagingOrderAmountPaise;
+          final sameApplication = widget.addPaymentToWallet
+              ? item['application_id'] == null
+              : item['application_id']?.toString() == widget.application?.id;
+          return sameOrder && samePayment && captured && sameAmount && sameApplication;
+        });
+        if (confirmed) {
+          if (!mounted) return;
+          setState(() {
+            isSuccess = true;
+            isProcessing = false;
+            _stagingPendingVerification = false;
+            errorMessage = '';
+          });
+          return;
+        }
+      } catch (_) {
+        // A temporary API error must not be treated as a failed or successful payment.
+      }
+      if (attempt + 1 < attempts) {
+        await Future.delayed(const Duration(seconds: 2));
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      isSuccess = false;
+      isProcessing = false;
+      _stagingPendingVerification = true;
+      errorMessage = 'पेमेंटची अंतिम खात्री अजून मिळालेली नाही. कृपया पुन्हा पेमेंट करू नका. खालील बटणाने पुन्हा पडताळा.';
+    });
+  }
+
   pay() async {
     if (const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false)) {
       try {
@@ -223,6 +281,12 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
           amountRupees: widget.addPaymentToWallet ? widget.amount : null,
           applicationId: widget.addPaymentToWallet ? null : widget.application?.id,
         );
+        _stagingOrderId = order['orderId']?.toString();
+        _stagingOrderAmountPaise = order['amount'] is num ? (order['amount'] as num).toInt() : null;
+        _stagingPendingVerification = false;
+        if ((_stagingOrderId ?? '').isEmpty || _stagingOrderAmountPaise == null) {
+          throw const NimoApiException('सर्व्हरकडून वैध पेमेंट ऑर्डर मिळाला नाही.');
+        }
         _stagingCheckout?.dispose();
         _stagingCheckout = NimoRazorpayCheckout(
           onSuccess: (response) => _handlePaymentSuccess(response),
@@ -337,8 +401,14 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
                       const SizedBox(height: 30),
                       ElevatedButton(
                         onPressed: () {
+                          if (_stagingPendingVerification &&
+                              const bool.fromEnvironment('NIMO_STAGING_BUILD', defaultValue: false) &&
+                              paymentId.isNotEmpty) {
+                            _verifyStagingPayment(paymentId);
+                            return;
+                          }
                           setState(() {
-                            isProcessing = true; // Retry the payment process
+                            isProcessing = true;
                             errorMessage = '';
                           });
                           pay();
@@ -346,8 +416,8 @@ class _RazorpayPaymentState extends State<RazorpayPayment> {
                         style: const ButtonStyle(
                             backgroundColor:
                                 MaterialStatePropertyAll(myPrimaryColor)),
-                        child: const Text('Retry Payment',
-                            style: TextStyle(color: Colors.white)),
+                        child: Text(_stagingPendingVerification ? 'पुन्हा पडताळा' : 'Retry Payment',
+                            style: const TextStyle(color: Colors.white)),
                       ),
                       const SizedBox(height: 10),
                       ElevatedButton(
