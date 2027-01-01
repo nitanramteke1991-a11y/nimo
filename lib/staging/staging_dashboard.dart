@@ -824,7 +824,7 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
                 maxLines: 6,
                 decoration: const InputDecoration(
                   labelText: 'काय अपुरे आहे? *',
-                  hintText: 'उदा. आधार कार्डची मागील बाजू\\nउत्पन्नाचा दाखला',
+                  hintText: 'उदा. आधार कार्डची मागील बाजू\nउत्पन्नाचा दाखला',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -852,7 +852,7 @@ class _StagingApplicationDetailState extends State<StagingApplicationDetail> {
       noteController.dispose();
       return;
     }
-    final missingItems = itemsController.text.split('\\n').map((item) => item.trim()).where((item) => item.isNotEmpty).toSet().toList();
+    final missingItems = itemsController.text.split('\n').map((item) => item.trim()).where((item) => item.isNotEmpty).toSet().toList();
     final note = noteController.text.trim();
     itemsController.dispose();
     noteController.dispose();
