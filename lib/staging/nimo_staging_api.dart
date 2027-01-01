@@ -589,6 +589,52 @@ class NimoStagingApi {
         .toList();
   }
 
+  Future<void> uploadApplicationDocument(
+    String applicationId,
+    Uint8List bytes, {
+    required String fileName,
+    required String contentType,
+  }) async {
+    if (bytes.isEmpty || bytes.length > 15 * 1024 * 1024) {
+      throw const NimoApiException('फाईल 15 MB पेक्षा लहान असावी.');
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw const NimoApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw const NimoApiException('लॉगिन टोकन उपलब्ध नाही.', statusCode: 401);
+    late http.Response response;
+    try {
+      response = await _client.post(
+        _uri('/applications/${Uri.encodeComponent(applicationId)}/documents'),
+        headers: {
+          'authorization': 'Bearer $token',
+          'content-type': contentType,
+          'content-length': bytes.length.toString(),
+          'x-file-name': fileName,
+          'x-document-kind': 'customer_upload',
+          'accept': 'application/json',
+        },
+        body: bytes,
+      );
+    } catch (_) {
+      throw const NimoApiException('कागदपत्र अपलोड करताना सर्व्हरशी संपर्क झाला नाही.');
+    }
+    Map<String, dynamic> payload;
+    try {
+      final decoded = jsonDecode(response.body);
+      payload = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } catch (_) {
+      throw const NimoApiException('सर्व्हरकडून चुकीचा प्रतिसाद मिळाला.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = payload['error'];
+      final message = error is Map && error['message'] is String
+          ? error['message'] as String
+          : 'कागदपत्र अपलोड झाले नाही.';
+      throw NimoApiException(message, statusCode: response.statusCode);
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getResubmissionRequests(String applicationId) async {
     final payload = await _request(
       'GET',
