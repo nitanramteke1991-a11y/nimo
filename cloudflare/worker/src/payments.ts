@@ -136,3 +136,11 @@ export async function payApplicationFromWallet(db: D1Database, identity: AuthCon
   }
   return { applicationId, amountPaise:amount, status:"paid", paidFrom:"wallet" };
 }
+
+export async function getMyPayments(db: D1Database, identity: AuthContext) {
+  customer(identity);
+  const rows = await db.prepare(
+    "SELECT id,application_id,provider,provider_order_id,provider_payment_id,amount_paise,currency,status,verified_at,created_at FROM payments WHERE user_id=? ORDER BY created_at DESC LIMIT 100"
+  ).bind(identity.uid).all<Record<string,unknown>>();
+  return rows.results ?? [];
+}
