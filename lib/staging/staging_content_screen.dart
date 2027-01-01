@@ -63,6 +63,8 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
           if (_collection == 'news') 'link': '',
           if (_collection == 'news') 'image': '',
           if (_collection == 'news') 'createdAt': DateTime.now().toUtc().toIso8601String(),
+          if (_collection == 'news') 'isPublished': false,
+          if (_collection == 'banners') 'isPublished': false,
           if (_collection == 'newsBanners') 'firstTitle': '',
           if (_collection == 'newsBanners') 'secondTitle': '',
           if (_collection == 'newsBanners') 'banners': <dynamic>[],
