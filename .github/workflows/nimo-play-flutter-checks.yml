@@ -6,8 +6,10 @@ on:
       - feat/customer-official-website-directory
       - feat/customer-profile-applications-subscription-wallet
       - feat/customer-razorpay-wallet-subscription-ui
+      - feat/manager-operator-resubmission-flow
     paths:
       - "lib/staging/customer_dashboard.dart"
+      - "lib/staging/staging_dashboard.dart"
       - "lib/staging/staging_content_screen.dart"
       - ".github/workflows/nimo-play-flutter-checks.yml"
   pull_request:
