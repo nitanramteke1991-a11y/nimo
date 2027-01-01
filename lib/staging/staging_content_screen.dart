@@ -658,6 +658,10 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
   }
 
   Future<void> _edit({Map<String, dynamic>? record}) async {
+    if (_collection == 'subscriptionPlans') {
+      await _editSubscriptionPlan(record: record);
+      return;
+    }
     if (_collection == 'officialWebsites') {
       await _editOfficialWebsite(record: record);
       return;
