@@ -312,6 +312,27 @@ class NimoStagingApi {
     return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
+  Future<Map<String, dynamic>> getMySubscription() async {
+    final payload = await _request('GET', '/subscriptions/me');
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('Subscription माहिती मिळाली नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> activateFreeSubscription(String planId) async {
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,120}$').hasMatch(planId)) {
+      throw const NimoApiException('अवैध Subscription Plan.');
+    }
+    final payload = await _request(
+      'POST',
+      '/subscriptions/free-activate',
+      body: <String, dynamic>{'planId': planId},
+    );
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('Subscription सक्रिय झाले नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<Map<String, dynamic>> uploadAdminShortVideo(
     String recordId,
     Uint8List bytes,

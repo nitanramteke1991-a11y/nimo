@@ -343,7 +343,164 @@ class _StagingContentScreenState extends State<StagingContentScreen> {
     }
   }
 
+  Future<void> _editSubscriptionPlan({Map<String, dynamic>? record}) async {
+    final payload = record != null && record['payload'] is Map
+        ? Map<String, dynamic>.from(record['payload'] as Map)
+        : <String, dynamic>{};
+    final id = TextEditingController(
+      text: record?['id']?.toString() ?? 'plan-' + DateTime.now().millisecondsSinceEpoch.toString(),
+    );
+    final titleMr = TextEditingController(text: (payload['titleMr'] ?? payload['title'] ?? '').toString());
+    final titleHi = TextEditingController(text: (payload['titleHi'] ?? '').toString());
+    final titleEn = TextEditingController(text: (payload['titleEn'] ?? '').toString());
+    final descriptionMr = TextEditingController(text: (payload['descriptionMr'] ?? payload['description'] ?? '').toString());
+    final descriptionHi = TextEditingController(text: (payload['descriptionHi'] ?? '').toString());
+    final descriptionEn = TextEditingController(text: (payload['descriptionEn'] ?? '').toString());
+    final price = TextEditingController(text: (payload['price'] ?? '').toString());
+    final validity = TextEditingController(text: (payload['validityDays'] ?? '').toString());
+    final benefits = TextEditingController(
+      text: payload['benefits'] is List
+          ? (payload['benefits'] as List).join(String.fromCharCode(10))
+          : (payload['benefits'] ?? '').toString(),
+    );
+    final activationRule = TextEditingController(
+      text: (payload['activationRule'] ?? 'पेमेंटची सर्व्हरवर पडताळणी झाल्यानंतरच सक्रिय करणे').toString(),
+    );
+    final order = TextEditingController(text: (payload['sortOrder'] ?? payload['order'] ?? 100).toString());
+    bool published = payload['isPublished'] == true;
+    bool visible = payload['isVisible'] != false;
+    bool active = payload['isActive'] != false;
+    bool allowRenewal = payload['allowRenewal'] == true;
+    bool allowUpgrade = payload['allowUpgrade'] == true;
+    final formKey = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refreshDialog) => AlertDialog(
+          title: Text(record == null ? 'नवीन Subscription Plan' : 'Subscription Plan संपादित करा'),
+          content: SizedBox(
+            width: 560,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextFormField(
+                    controller: id,
+                    enabled: record == null,
+                    decoration: const InputDecoration(labelText: 'Plan ID *'),
+                    validator: (v) {
+                      final value = (v ?? '').trim();
+                      if (value.isEmpty || value.length > 120) return 'Plan ID आवश्यक आहे.';
+                      final valid = value.runes.every((r) =>
+                          (r >= 48 && r <= 57) || (r >= 65 && r <= 90) ||
+                          (r >= 97 && r <= 122) || r == 45 || r == 95);
+                      return valid ? null : 'फक्त English अक्षरे, अंक, _ आणि - वापरा.';
+                    },
+                  ),
+                  TextFormField(controller: titleMr, decoration: const InputDecoration(labelText: 'प्लॅनचे नाव (मराठी) *'), validator: (v) => v == null || v.trim().isEmpty ? 'मराठी नाव आवश्यक आहे.' : null),
+                  TextFormField(controller: titleHi, decoration: const InputDecoration(labelText: 'प्लॅनचे नाव (हिंदी)')),
+                  TextFormField(controller: titleEn, decoration: const InputDecoration(labelText: 'प्लॅनचे नाव (English)')),
+                  TextFormField(controller: descriptionMr, maxLines: 2, decoration: const InputDecoration(labelText: 'वर्णन (मराठी)')),
+                  TextFormField(controller: descriptionHi, maxLines: 2, decoration: const InputDecoration(labelText: 'वर्णन (हिंदी)')),
+                  TextFormField(controller: descriptionEn, maxLines: 2, decoration: const InputDecoration(labelText: 'वर्णन (English)')),
+                  TextFormField(
+                    controller: price,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'किंमत (₹) *'),
+                    validator: (v) {
+                      final n = num.tryParse((v ?? '').trim());
+                      return n != null && n >= 0 && n <= 10000000 ? null : 'वैध किंमत द्या.';
+                    },
+                  ),
+                  TextFormField(
+                    controller: validity,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'वैधता (दिवस) *'),
+                    validator: (v) {
+                      final n = int.tryParse((v ?? '').trim());
+                      return n != null && n > 0 && n <= 3650 ? null : '1 ते 3650 दिवस द्या.';
+                    },
+                  ),
+                  TextFormField(controller: benefits, maxLines: 4, decoration: const InputDecoration(labelText: 'प्लॅनचे फायदे (प्रत्येक ओळीत एक फायदा)')),
+                  TextFormField(controller: activationRule, maxLines: 2, decoration: const InputDecoration(labelText: 'सक्रिय करण्याची अट / Admin सूचना')),
+                  TextFormField(
+                    controller: order,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'क्रम (Order)'),
+                    validator: (v) => int.tryParse((v ?? '').trim()) == null ? 'क्रमांक द्या.' : null,
+                  ),
+                  const Divider(height: 24),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('प्रकाशित करा'), value: published, onChanged: (v) => refreshDialog(() => published = v)),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('ग्राहकांना दाखवा'), value: visible, onChanged: (v) => refreshDialog(() => visible = v)),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('प्लॅन सक्रिय ठेवा'), value: active, onChanged: (v) => refreshDialog(() => active = v)),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Renewal परवानगी'), value: allowRenewal, onChanged: (v) => refreshDialog(() => allowRenewal = v)),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Upgrade परवानगी'), value: allowUpgrade, onChanged: (v) => refreshDialog(() => allowUpgrade = v)),
+                  const Text('टीप: हे पर्याय Staging मध्ये जतन होतात. प्रत्यक्ष पेमेंट पडताळणी, सदस्यत्व सक्रियकरण आणि Renewal/Upgrade नियम लागू करण्यासाठी स्वतंत्र सुरक्षित Subscription API आवश्यक आहे.', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                ]),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द करा')),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+              },
+              child: const Text('सेव्ह करा'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      try {
+        final benefitList = benefits.text
+            .split(String.fromCharCode(10))
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        await widget.api.saveAdminContent('subscriptionPlans', id.text.trim(), {
+          'title': titleMr.text.trim(),
+          'titleMr': titleMr.text.trim(),
+          'titleHi': titleHi.text.trim(),
+          'titleEn': titleEn.text.trim(),
+          'description': descriptionMr.text.trim(),
+          'descriptionMr': descriptionMr.text.trim(),
+          'descriptionHi': descriptionHi.text.trim(),
+          'descriptionEn': descriptionEn.text.trim(),
+          'price': num.parse(price.text.trim()),
+          'currency': 'INR',
+          'validityDays': int.parse(validity.text.trim()),
+          'benefits': benefitList,
+          'activationRule': activationRule.text.trim(),
+          'sortOrder': int.parse(order.text.trim()),
+          'isPublished': published,
+          'isVisible': visible,
+          'isActive': active,
+          'allowRenewal': allowRenewal,
+          'allowUpgrade': allowUpgrade,
+        });
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Subscription Plan Staging मध्ये सेव्ह झाला.')));
+        _reload();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Plan सेव्ह झाला नाही: $error')));
+      }
+    }
+    for (final controller in [
+      id, titleMr, titleHi, titleEn, descriptionMr, descriptionHi,
+      descriptionEn, price, validity, benefits, activationRule, order,
+    ]) {
+      controller.dispose();
+    }
+  }
+
   Future<void> _edit({Map<String, dynamic>? record}) async {
+    if (_collection == 'subscriptionPlans') {
+      await _editSubscriptionPlan(record: record);
+      return;
+    }
     if (_collection == 'officialWebsites') {
       await _editOfficialWebsite(record: record);
       return;

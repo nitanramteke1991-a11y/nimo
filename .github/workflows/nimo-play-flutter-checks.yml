@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/customer-official-website-directory
+      - feat/customer-profile-applications-subscription-wallet
     paths:
       - "lib/staging/customer_dashboard.dart"
       - "lib/staging/staging_content_screen.dart"
@@ -12,6 +13,7 @@ on:
     branches:
       - feat/customer-gr-offline-forms
       - feat/customer-play-short-videos
+      - feat/customer-official-website-directory
     paths:
       - "lib/staging/customer_dashboard.dart"
       - "lib/staging/customer_play_video.dart"

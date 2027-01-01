@@ -14,6 +14,7 @@ import { listCustomerCatalog, createCustomerApplication, CustomerCatalogError } 
 import { listCustomerContent, CustomerContentError } from "./customer_content";
 import { uploadContentPdf, downloadCustomerContentPdf, ContentMediaError } from "./content_media";
 import { uploadContentVideo, downloadCustomerContentVideo, ContentVideoError } from "./content_video";
+import { getMySubscription, activateFreeSubscription, SubscriptionAccessError } from "./subscriptions";
 
 export interface Env {
   DB?: D1Database;
@@ -248,6 +249,36 @@ const worker = {
       } catch (error) {
         if (error instanceof ContentVideoError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
         return jsonResponse({ error: { code: "VIDEO_DOWNLOAD_FAILED", message: "Video could not be retrieved" } }, 503);
+      }
+    }
+
+    if (pathname === "/subscriptions/me" && request.method === "GET") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      try {
+        const data = await getMySubscription(env.DB, auth.identity!);
+        return jsonResponse({ data });
+      } catch (error) {
+        if (error instanceof SubscriptionAccessError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "SUBSCRIPTION_SERVICE_ERROR", message: "Subscription request could not be completed" } }, 503);
+      }
+    }
+
+    if (pathname === "/subscriptions/free-activate" && request.method === "POST") {
+      const auth = await requireIdentity(request, env);
+      if (auth.response) return auth.response;
+      if (!env.DB) return jsonResponse({ error: { code: "DATABASE_UNAVAILABLE", message: "Service temporarily unavailable" } }, 503);
+      const body = await readJsonBody(request);
+      if (!body || typeof body.planId !== "string") {
+        return jsonResponse({ error: { code: "BAD_REQUEST", message: "planId is required" } }, 400);
+      }
+      try {
+        const data = await activateFreeSubscription(env.DB, auth.identity!, body.planId);
+        return jsonResponse({ data }, 201);
+      } catch (error) {
+        if (error instanceof SubscriptionAccessError) return jsonResponse({ error: { code: error.code, message: error.message } }, error.status);
+        return jsonResponse({ error: { code: "SUBSCRIPTION_ACTIVATION_FAILED", message: "Subscription could not be activated" } }, 503);
       }
     }
 

@@ -14,7 +14,9 @@ This API is isolated from the production website, legacy API host and installed 
 | PATCH | `/api/v1/applications/:id` | Role-checked status transition with status/audit events |
 | POST | `/api/v1/applications/:id/documents` | Authenticated binary upload to private R2 |
 | GET | `/api/v1/applications/:id/documents` | Safe document metadata list; never exposes R2 object keys |
-| GET | `/api/v1/applications/:id/documents/:documentId` | Authenticated document download streamed from private R2 |\n| GET | `/api/v1/notifications` | List only the signed-in user's in-app notifications |\n| PATCH | `/api/v1/notifications/:id/read` | Mark a notification read only for its recipient |
+| GET | `/api/v1/applications/:id/documents/:documentId` | Authenticated document download streamed from private R2 |\n| GET | `/api/v1/subscriptions/me` | Customer-only current subscription and safe payment history |
+| POST | `/api/v1/subscriptions/free-activate` | Activate a published, visible zero-price plan only; paid plans are rejected |
+| GET | `/api/v1/notifications` | List only the signed-in user's in-app notifications |\n| PATCH | `/api/v1/notifications/:id/read` | Mark a notification read only for its recipient |
 
 ## Roles and document permissions
 
@@ -44,6 +46,15 @@ This API is isolated from the production website, legacy API host and installed 
 - Admin controls review, correction, rejection and completion.
 - Admin completion records a deletion due date seven days later. Reopening clears that schedule. A daily 02:00 UTC scheduled task checks due applications and deletes source/temporary uploads only; it deliberately preserves `generated_output` certificates so paid customer downloads remain available. Reopened or no-longer-due applications are skipped.
 - Status endpoints do not change payment state.
+
+## Subscription ledger
+
+- Apply `migrations/0002_subscriptions.sql` only to the dedicated `nimo-staging-db` after confirming the database selected in the Cloudflare dashboard. Do not apply it to production.
+- The migration creates `customer_subscriptions` and `subscription_payment_events`; it does not alter the existing application `payments` table.
+- Customers can read only their own active subscription and payment history. The API never accepts a client-supplied customer UID.
+- A published, visible plan with a numeric price of exactly zero can be activated through the free-plan endpoint. Paid plans are rejected with `PAYMENT_REQUIRED`.
+- The API does not currently create paid checkouts or write captured payment events. A paid subscription must not be activated until a chosen provider's signed webhook has verified the captured amount, currency, order, customer and idempotency key. No gateway/provider has been configured for this project yet.
+- Wallet balances and transactions are separate and are not represented by the subscription ledger.
 
 ## Current limitations
 
