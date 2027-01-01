@@ -312,6 +312,44 @@ class NimoStagingApi {
     return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
+
+  Future<Map<String, dynamic>> createRazorpayOrder({
+    required String kind,
+    int? amountRupees,
+    String? planId,
+    String? applicationId,
+  }) async {
+    if (!['wallet_topup', 'subscription', 'application'].contains(kind)) {
+      throw const NimoApiException('अवैध पेमेंट प्रकार.');
+    }
+    final body = <String, dynamic>{'kind': kind};
+    if (amountRupees != null) body['amountRupees'] = amountRupees;
+    if (planId != null) body['planId'] = planId;
+    if (applicationId != null) body['applicationId'] = applicationId;
+    final payload = await _request('POST', '/payments/order', body: body);
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('पेमेंट ऑर्डर मिळाला नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> getMyWallet() async {
+    final payload = await _request('GET', '/wallet/me');
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('Wallet माहिती मिळाली नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> payApplicationFromWallet(String applicationId) async {
+    final payload = await _request(
+      'POST',
+      '/wallet/pay-application',
+      body: <String, dynamic>{'applicationId': applicationId},
+    );
+    final data = payload['data'];
+    if (data is! Map) throw const NimoApiException('Wallet पेमेंट पूर्ण झाले नाही.');
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<Map<String, dynamic>> getMySubscription() async {
     final payload = await _request('GET', '/subscriptions/me');
     final data = payload['data'];
